@@ -27,6 +27,7 @@ export default function HistoryPage() {
   const [records, setRecords] = useState<TranscriptionRecord[]>([]);
   const [searchQuery, setSearchQuery] = useState("");
   const [filterMode, setFilterMode] = useState<"all" | "starred">("all");
+  const [langFilter, setLangFilter] = useState<string>("all");
   const [copiedId, setCopiedId] = useState<string | null>(null);
   const [playingId, setPlayingId] = useState<string | null>(null);
   const [summarizingId, setSummarizingId] = useState<string | null>(null);
@@ -44,7 +45,25 @@ export default function HistoryPage() {
 
   const filtered = records
     .filter((r) => (filterMode === "starred" ? Boolean(r.starred) : true))
+    .filter((r) => (langFilter === "all" ? true : (r.language || "mn").toLowerCase().startsWith(langFilter)))
     .filter((r) => r.text.toLowerCase().includes(searchQuery.toLowerCase().trim()));
+
+  const handleExportAllTxt = () => {
+    if (filtered.length === 0) return;
+    const lines = filtered.map((r) => {
+      const dt = new Date(r.timestamp).toLocaleString("mn-MN");
+      return `[${dt}] (${r.language || "mn"})\n${r.text}\n`;
+    });
+    const blob = new Blob([lines.join("\n---\n\n")], { type: "text/plain;charset=utf-8" });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = `voice-history-${new Date().toISOString().slice(0, 10)}.txt`;
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+    URL.revokeObjectURL(url);
+  };
 
   const handleToggleStar = (id: string) => {
     HistoryStore.toggleStar(id);
@@ -202,7 +221,19 @@ export default function HistoryPage() {
             </button>
           </div>
 
-          <div style={{ flex: 1, maxWidth: "340px", minWidth: "220px" }}>
+          <div style={{ display: "flex", gap: "8px", alignItems: "center", flex: 1, maxWidth: "460px", minWidth: "240px" }}>
+            <select
+              value={langFilter}
+              onChange={(e) => setLangFilter(e.target.value)}
+              className="input-field"
+              style={{ padding: "7px 10px", fontSize: "12px", borderRadius: "8px" }}
+              title="Хэлээр шүүх"
+            >
+              <option value="all">Бүх хэл</option>
+              <option value="mn">Монгол (MN)</option>
+              <option value="en">English (EN)</option>
+              <option value="ja">日本語 (JA)</option>
+            </select>
             <input
               type="text"
               placeholder="Түүхээс хайх..."
@@ -210,12 +241,23 @@ export default function HistoryPage() {
               onChange={(e) => setSearchQuery(e.target.value)}
               className="input-field"
               style={{
-                width: "100%",
+                flex: 1,
                 padding: "7px 12px",
                 fontSize: "13px",
                 borderRadius: "8px",
               }}
             />
+            {filtered.length > 0 && (
+              <button
+                type="button"
+                className="btn-secondary"
+                onClick={handleExportAllTxt}
+                style={{ fontSize: "12px", padding: "7px 12px", whiteSpace: "nowrap" }}
+                title="Шүүгдсэн түүхийг .TXT файлаар татах"
+              >
+                Татах (.TXT)
+              </button>
+            )}
           </div>
         </div>
       )}

@@ -277,6 +277,30 @@ export default function LyricsPage() {
     }
   };
 
+  const [jobProgress, setJobProgress] = useState<{ progress: number; detail: string } | null>(null);
+
+  const subscribeJobEvents = (jobId: string): EventSource => {
+    const es = new EventSource(`/api/jobs/${encodeURIComponent(jobId)}/events`);
+    es.onmessage = (evt) => {
+      try {
+        const payload = JSON.parse(evt.data);
+        if (typeof payload.progress === "number") {
+          setJobProgress({
+            progress: payload.progress,
+            detail: payload.detail || "Боловсруулж байна...",
+          });
+        }
+        if (payload.done) {
+          es.close();
+        }
+      } catch {}
+    };
+    es.onerror = () => {
+      es.close();
+    };
+    return es;
+  };
+
   const handleProcessLyrics = async () => {
     if (!file) {
       setError("Аудио эсвэл видео файл оруулна уу.");
@@ -285,6 +309,9 @@ export default function LyricsPage() {
 
     setLoading(true);
     setError(null);
+    const jobId = `lyr_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`;
+    setJobProgress({ progress: 5, detail: "Сервер рүү илгээж байна..." });
+    const es = subscribeJobEvents(jobId);
 
     const formData = new FormData();
     formData.append("audio", file);
@@ -293,6 +320,7 @@ export default function LyricsPage() {
     formData.append("title", title);
     formData.append("artist", artist);
     formData.append("isolate_vocals", String(isolateVocals));
+    formData.append("job_id", jobId);
 
     try {
       const res = await fetch("/api/auto-lyrics", {
@@ -318,13 +346,32 @@ export default function LyricsPage() {
     } catch (err: any) {
       setError(err.message || "Auto Lyrics боловсруулахад алдаа гарлаа.");
     } finally {
+      es.close();
       setLoading(false);
+      setJobProgress(null);
     }
   };
 
   const updateSegmentText = (index: number, newText: string) => {
     setSegments((prev) =>
       prev.map((seg, i) => (i === index ? { ...seg, text: newText } : seg))
+    );
+  };
+
+  const nudgeSegmentTiming = (index: number, deltaSec: number) => {
+    setSegments((prev) =>
+      prev.map((seg, i) => {
+        if (i !== index) return seg;
+        const newStart = Math.max(0, Number((seg.start + deltaSec).toFixed(3)));
+        const shift = newStart - seg.start;
+        const newEnd = Math.max(newStart + 0.2, Number((seg.end + shift).toFixed(3)));
+        const newWords = seg.words?.map((w) => ({
+          ...w,
+          start: Math.max(0, Number((w.start + shift).toFixed(3))),
+          end: Math.max(0.05, Number((w.end + shift).toFixed(3))),
+        }));
+        return { ...seg, start: newStart, end: newEnd, words: newWords };
+      })
     );
   };
 
@@ -549,6 +596,9 @@ export default function LyricsPage() {
     if (!file || segments.length === 0) return;
     setIsExportingVideo(true);
     setVideoExportError("");
+    const jobId = `vid_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`;
+    setJobProgress({ progress: 5, detail: "Видео рендер эхэлж байна..." });
+    const es = subscribeJobEvents(jobId);
     try {
       const ass = generateASSContent();
       const fd = new FormData();
@@ -557,6 +607,7 @@ export default function LyricsPage() {
       fd.append("title", (title || "karaoke").replace(/[^a-zA-Z0-9_\-\u0400-\u04FF]/g, "_"));
       fd.append("resolution", videoResolution);
       fd.append("theme", karaokeTheme);
+      fd.append("job_id", jobId);
       if (bgImageFile) {
         fd.append("bg_image", bgImageFile);
       }
@@ -583,7 +634,9 @@ export default function LyricsPage() {
     } catch (err: any) {
       setVideoExportError(err.message || "Видео үүсгэхэд алдаа гарлаа.");
     } finally {
+      es.close();
       setIsExportingVideo(false);
+      setJobProgress(null);
     }
   };
 
@@ -905,6 +958,33 @@ export default function LyricsPage() {
                 <span>{loading ? "Дууны үг гаргаж байна..." : "Синхрон үг үүсгэх"}</span>
               </button>
             </div>
+
+            {jobProgress && (
+              <div
+                style={{
+                  marginTop: "6px",
+                  padding: "10px 14px",
+                  borderRadius: "10px",
+                  background: "rgba(99, 102, 241, 0.1)",
+                  border: "1px solid rgba(99, 102, 241, 0.25)",
+                }}
+              >
+                <div style={{ display: "flex", justifyContent: "space-between", fontSize: "0.82rem", marginBottom: "6px" }}>
+                  <span style={{ color: "#c7d2fe", fontWeight: 500 }}>{jobProgress.detail}</span>
+                  <span style={{ color: "#818cf8", fontWeight: 700 }}>{Math.round(jobProgress.progress)}%</span>
+                </div>
+                <div style={{ width: "100%", height: "6px", borderRadius: "999px", background: "rgba(255,255,255,0.1)", overflow: "hidden" }}>
+                  <div
+                    style={{
+                      width: `${Math.min(100, Math.max(4, jobProgress.progress))}%`,
+                      height: "100%",
+                      background: "linear-gradient(90deg, #6366f1, #a855f7)",
+                      transition: "width 0.25s ease",
+                    }}
+                  />
+                </div>
+              </div>
+            )}
           </div>
         )}
       </div>
@@ -1161,8 +1241,42 @@ export default function LyricsPage() {
                       }}
                     />
 
-                    <div style={{ fontFamily: "monospace", fontSize: "0.78rem", color: "var(--text-muted, #777)", whiteSpace: "nowrap" }}>
-                      {formatDisplayTime(seg.end)}
+                    <div style={{ display: "flex", alignItems: "center", gap: "4px", whiteSpace: "nowrap" }}>
+                      <button
+                        type="button"
+                        onClick={() => nudgeSegmentTiming(idx, -0.1)}
+                        style={{
+                          fontSize: "0.72rem",
+                          padding: "2px 5px",
+                          borderRadius: "4px",
+                          background: "rgba(255,255,255,0.06)",
+                          color: "var(--text-muted, #aaa)",
+                          border: "none",
+                          cursor: "pointer",
+                        }}
+                        title="0.1 сек урагшлуулах"
+                      >
+                        -0.1s
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => nudgeSegmentTiming(idx, 0.1)}
+                        style={{
+                          fontSize: "0.72rem",
+                          padding: "2px 5px",
+                          borderRadius: "4px",
+                          background: "rgba(255,255,255,0.06)",
+                          color: "var(--text-muted, #aaa)",
+                          border: "none",
+                          cursor: "pointer",
+                        }}
+                        title="0.1 сек хойшлуулах"
+                      >
+                        +0.1s
+                      </button>
+                      <span style={{ fontFamily: "monospace", fontSize: "0.78rem", color: "var(--text-muted, #777)", marginLeft: "4px" }}>
+                        {formatDisplayTime(seg.end)}
+                      </span>
                     </div>
                   </div>
 

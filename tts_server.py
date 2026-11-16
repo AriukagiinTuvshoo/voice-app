@@ -84,7 +84,9 @@ import tempfile
 import unicodedata
 import urllib.parse
 import uuid
+from concurrent.futures import ThreadPoolExecutor
 from typing import Optional, List, Dict, Union, Any
+from fastapi.responses import StreamingResponse
 
 if os.name == "nt":
     from ctypes import wintypes
@@ -1793,30 +1795,34 @@ def get_windows_clipboard_text() -> str:
 
 _whisper_model_instance = None
 _whisper_model_name = ""
+_whisper_model_lock = threading.Lock()
 
 def get_whisper_model(model_name: str = "small"):
     global _whisper_model_instance, _whisper_model_name
     if _whisper_model_instance is not None and _whisper_model_name == model_name:
         return _whisper_model_instance
-    try:
-        from faster_whisper import WhisperModel
-    except ImportError:
-        raise RuntimeError(
-            "faster-whisper суугаагүй байна. Оффлайн горимд: "
-            "'.venv\\Scripts\\python.exe -m pip install -r requirements-offline.txt' ажиллуулна уу."
-        )
+    with _whisper_model_lock:
+        if _whisper_model_instance is not None and _whisper_model_name == model_name:
+            return _whisper_model_instance
+        try:
+            from faster_whisper import WhisperModel
+        except ImportError:
+            raise RuntimeError(
+                "faster-whisper суугаагүй байна. Оффлайн горимд: "
+                "'.venv\\Scripts\\python.exe -m pip install -r requirements-offline.txt' ажиллуулна уу."
+            )
 
-    try:
-        import torch
-        device = "cuda" if torch.cuda.is_available() else "cpu"
-    except Exception:
-        device = "cpu"
+        try:
+            import torch
+            device = "cuda" if torch.cuda.is_available() else "cpu"
+        except Exception:
+            device = "cpu"
 
-    compute_type = "float16" if device == "cuda" else "int8"
-    print(f"[+] Loading faster-whisper model '{model_name}' on {device} ({compute_type})...")
-    _whisper_model_instance = WhisperModel(model_name, device=device, compute_type=compute_type)
-    _whisper_model_name = model_name
-    return _whisper_model_instance
+        compute_type = "float16" if device == "cuda" else "int8"
+        print(f"[+] Loading faster-whisper model '{model_name}' on {device} ({compute_type})...")
+        _whisper_model_instance = WhisperModel(model_name, device=device, compute_type=compute_type)
+        _whisper_model_name = model_name
+        return _whisper_model_instance
 
 def transcribe_with_whisper(
     wav_bytes: bytes,
@@ -3861,10 +3867,14 @@ async def api_audio_separate(
             raise HTTPException(status_code=400, detail="Аудио файл хэт богино байна.")
         with open(tf_path, "rb") as f:
             content = f.read()
-        job = process_separation_job(
-            content,
-            original_filename=audio.filename or "track.wav",
-            vocal_strength=float(vocal_strength),
+        loop = asyncio.get_running_loop()
+        job = await loop.run_in_executor(
+            _HEAVY_EXECUTOR,
+            lambda: process_separation_job(
+                content,
+                original_filename=audio.filename or "track.wav",
+                vocal_strength=float(vocal_strength),
+            ),
         )
         return job
     except HTTPException:
@@ -3967,6 +3977,58 @@ async def stream_upload_to_file(upload_file: UploadFile, dest_path: str, max_byt
             out_f.write(chunk)
     return total
 
+_HEAVY_EXECUTOR = ThreadPoolExecutor(max_workers=2, thread_name_prefix="voice_heavy")
+_JOBS_LOCK = threading.Lock()
+JOBS_PROGRESS: Dict[str, Dict[str, Any]] = {}
+
+
+def _set_job_progress(job_id: str, stage: str, progress: float, detail: str = "", done: bool = False) -> None:
+    if not job_id:
+        return
+    clean_id = re.sub(r"[^a-zA-Z0-9_\-]", "", job_id)[:48]
+    if not clean_id:
+        return
+    with _JOBS_LOCK:
+        # Bound memory to last 64 jobs
+        if len(JOBS_PROGRESS) > 64:
+            oldest = next(iter(JOBS_PROGRESS))
+            JOBS_PROGRESS.pop(oldest, None)
+        JOBS_PROGRESS[clean_id] = {
+            "job_id": clean_id,
+            "stage": stage,
+            "progress": round(float(min(100.0, max(0.0, progress))), 1),
+            "detail": detail,
+            "done": bool(done),
+            "updated_at": time.time(),
+        }
+
+
+@app.get("/api/jobs/{job_id}/events")
+async def api_job_events(job_id: str):
+    """Stream real-time Server-Sent Events (SSE) progress for Auto-Lyrics & MP4 export."""
+    clean_id = re.sub(r"[^a-zA-Z0-9_\-]", "", job_id)[:48]
+
+    async def event_stream():
+        last_payload = ""
+        deadline = time.time() + 900.0
+        while time.time() < deadline:
+            with _JOBS_LOCK:
+                state = dict(JOBS_PROGRESS.get(clean_id) or {"job_id": clean_id, "stage": "queued", "progress": 2.0, "detail": "Бэлтгэж байна...", "done": False})
+            payload = json.dumps(state, ensure_ascii=False)
+            if payload != last_payload:
+                yield f"data: {payload}\n\n"
+                last_payload = payload
+            if state.get("done"):
+                break
+            await asyncio.sleep(0.25)
+
+    return StreamingResponse(
+        event_stream(),
+        media_type="text/event-stream",
+        headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"},
+    )
+
+
 @app.post("/api/lyrics/export-video")
 async def api_lyrics_export_video(
     audio: UploadFile = File(...),
@@ -3975,21 +4037,23 @@ async def api_lyrics_export_video(
     resolution: str = Form("1280x720"),
     bg_color: str = Form("#0f172a"),
     theme: str = Form(""),
+    job_id: str = Form(""),
     bg_image: Optional[UploadFile] = File(None),
 ):
     """
     Render video with hard-burned karaoke subtitles using FFmpeg.
     Supports 1280x720 (HD), 1920x1080 (Full HD), 720x1280 (Reels/TikTok Vertical),
-    color themes, and optional custom background image upload.
+    color themes, hardware H.264 acceleration, real-time SSE progress, and optional custom background image upload.
     """
     if not is_ffmpeg_available():
-        raise HTTPException(status_code=503, detail="FFmpeg суулгаагүй тул видео үүсгэх боломжгүй байна. Субтитр .ASS файлаар татаж авна уу.")
+        raise HTTPException(status_code=503, detail="FFmpeg суулгаагүй тул видео үүсгэх боломггүй байна. Субтитр .ASS файлаар татаж авна уу.")
 
     tmp_dir = os.path.join(STEMS_DIR, f"video_{uuid.uuid4().hex[:8]}")
     os.makedirs(tmp_dir, exist_ok=True)
 
     if len(ass_content) > 15 * 1024 * 1024:
         raise HTTPException(status_code=413, detail="ASS субтитрын хэмжээ хэтэрсэн байна.")
+    _set_job_progress(job_id, "uploading", 5.0, "Аудио болон субтитрыг бэлтгэж байна...")
     audio_path = os.path.join(tmp_dir, "input_audio.wav")
     await stream_upload_to_file(audio, audio_path, max_bytes=MAX_UPLOAD_AUDIO_BYTES)
 
@@ -4010,20 +4074,28 @@ async def api_lyrics_export_video(
     out_mp4 = os.path.join(tmp_dir, "output.mp4")
 
     try:
-        ok = export_karaoke_video(
-            audio_path=audio_path,
-            ass_path=ass_path,
-            output_mp4_path=out_mp4,
-            background_color=bg_color,
-            resolution=resolution,
-            background_image_path=bg_image_path,
-        )
+        _set_job_progress(job_id, "rendering_video", 12.0, "FFmpeg караоке видео рендерлэж байна...")
+        loop = asyncio.get_running_loop()
+
+        def _render_sync() -> bool:
+            return export_karaoke_video(
+                audio_path=audio_path,
+                ass_path=ass_path,
+                output_mp4_path=out_mp4,
+                background_color=bg_color,
+                resolution=resolution,
+                background_image_path=bg_image_path,
+                progress_callback=(lambda pct: _set_job_progress(job_id, "rendering_video", 12.0 + pct * 0.85, f"Видео рендер: {pct:.0f}%")) if job_id else None,
+            )
+
+        ok = await loop.run_in_executor(_HEAVY_EXECUTOR, _render_sync)
         if not ok or not os.path.isfile(out_mp4):
             raise RuntimeError("FFmpeg did not produce output video.")
 
         with open(out_mp4, "rb") as f:
             mp4_bytes = f.read()
 
+        _set_job_progress(job_id, "complete", 100.0, "Видео бэлэн боллоо!", done=True)
         safe_ascii = re.sub(r"[^a-zA-Z0-9_\-]", "_", title) or "video"
         encoded_title = urllib.parse.quote(f"{title}.mp4")
         cd_header = f'attachment; filename="{safe_ascii}.mp4"; filename*=UTF-8\'\'{encoded_title}'
@@ -4034,6 +4106,7 @@ async def api_lyrics_export_video(
             headers={"Content-Disposition": cd_header},
         )
     except Exception as e:
+        _set_job_progress(job_id, "error", 100.0, str(e), done=True)
         shutil.rmtree(tmp_dir, ignore_errors=True)
         logger.error(f"Error rendering karaoke video: {e}")
         raise HTTPException(status_code=500, detail=f"Видео үүсгэхэд алдаа гарлаа: {str(e)}")
@@ -4192,6 +4265,7 @@ async def api_auto_lyrics(
     title: str = Form(""),
     artist: str = Form(""),
     isolate_vocals: bool = Form(False),
+    job_id: str = Form(""),
 ):
     """
     Auto-transcribe uploaded audio or video file (up to 2 GB: MP3, WAV, M4A, OGG, FLAC, MP4, MKV, MOV, WEBM) and generate:
@@ -4226,284 +4300,294 @@ async def api_auto_lyrics(
     vocal_tf_path = ""
     pcm_wav_path = ""
     try:
+        _set_job_progress(job_id, "uploading", 8.0, "Аудио/видео файлыг хүлээн авч байна...")
         total_bytes = await stream_upload_to_file(audio, tf_path, max_bytes=MAX_UPLOAD_AUDIO_BYTES)
         if total_bytes < 500:
             raise HTTPException(status_code=400, detail="Файл хэт богино эсвэл хоосон байна.")
 
-        segments_data = []
-        full_text = ""
-        detected_lang = language if language != "auto" else "mn"
-        cfg_lyrics = load_server_settings()
+        loop = asyncio.get_running_loop()
 
-        # Convert non-PCM or compressed/video containers to 16kHz mono PCM WAV for reliable Whisper & Vocal Isolation
-        transcribe_input_path = tf_path
-        ffmpeg_bin = find_system_or_bundled_ffmpeg()
-        if ffmpeg_bin:
-            pcm_wav_path = tf_path + "_16k.wav"
-            try:
-                creationflags = subprocess.CREATE_NO_WINDOW if sys.platform == "win32" else 0
-                proc = subprocess.run(
-                    [
-                        ffmpeg_bin, "-y", "-i", tf_path,
-                        "-vn", "-ac", "1", "-ar", "16000", "-c:a", "pcm_s16le", pcm_wav_path
-                    ],
-                    stdout=subprocess.PIPE,
-                    stderr=subprocess.PIPE,
-                    timeout=600,
-                    creationflags=creationflags,
-                )
-                if proc.returncode == 0 and os.path.isfile(pcm_wav_path) and os.path.getsize(pcm_wav_path) > 1000:
-                    transcribe_input_path = pcm_wav_path
-            except Exception as ff_err:
-                logger.warning("[AutoLyrics] FFmpeg pre-convert warning: %s", str(ff_err))
+        def _process_auto_lyrics_sync() -> dict:
+            nonlocal vocal_tf_path, pcm_wav_path
+            segments_data = []
+            full_text = ""
+            detected_lang = language if language != "auto" else "mn"
+            cfg_lyrics = load_server_settings()
 
-        if isolate_vocals:
-            vocal_tf_path = tf_path + "_vocals.wav"
-            if extract_vocals_for_lyrics(transcribe_input_path, vocal_tf_path):
-                transcribe_input_path = vocal_tf_path
+            # Convert non-PCM or compressed/video containers to 16kHz mono PCM WAV for reliable Whisper & Vocal Isolation
+            transcribe_input_path = tf_path
+            ffmpeg_bin = find_system_or_bundled_ffmpeg()
+            if ffmpeg_bin:
+                _set_job_progress(job_id, "decoding", 18.0, "FFmpeg-ээр аудио урсгалыг 16kHz WAV болгож бэлтгэж байна...")
+                pcm_wav_path = tf_path + "_16k.wav"
+                try:
+                    creationflags = subprocess.CREATE_NO_WINDOW if sys.platform == "win32" else 0
+                    proc = subprocess.run(
+                        [
+                            ffmpeg_bin, "-y", "-i", tf_path,
+                            "-vn", "-ac", "1", "-ar", "16000", "-c:a", "pcm_s16le", pcm_wav_path
+                        ],
+                        stdout=subprocess.PIPE,
+                        stderr=subprocess.PIPE,
+                        timeout=600,
+                        creationflags=creationflags,
+                    )
+                    if proc.returncode == 0 and os.path.isfile(pcm_wav_path) and os.path.getsize(pcm_wav_path) > 1000:
+                        transcribe_input_path = pcm_wav_path
+                except Exception as ff_err:
+                    logger.warning("[AutoLyrics] FFmpeg pre-convert warning: %s", str(ff_err))
 
-        # 1. Try local whisper.cpp CLI first for fast, reliable timestamped segmentation
-        if find_whisper_cpp_binary() and (find_local_ggml_model(model_name) or find_local_ggml_model("tiny")):
-            try:
-                mn_prompt = (
-                    build_whisper_initial_prompt(cfg_lyrics.get("custom_vocabulary"))
-                    if detected_lang == "mn"
-                    else None
-                )
-                txt_cpp, segs_cpp, cpp_err = transcribe_with_whisper_cpp_cli(
-                    transcribe_input_path,
-                    model_name=model_name,
-                    language=detected_lang,
-                    use_gpu=cfg_lyrics.get("use_gpu", True),
-                    threads=cfg_lyrics.get("cpu_threads", 6),
-                    timeout_sec=1800.0,
-                    initial_prompt=mn_prompt,
-                )
-                if not cpp_err and segs_cpp:
-                    segments_data = segs_cpp
-                    full_text = txt_cpp
-                elif cpp_err:
-                    logger.warning("[AutoLyrics] whisper.cpp warning: %s", cpp_err.encode("ascii", "replace").decode("ascii"))
-            except Exception as cpp_e:
-                logger.warning("[AutoLyrics] whisper.cpp exc: %s", str(cpp_e).encode("ascii", "replace").decode("ascii"))
+            if isolate_vocals:
+                _set_job_progress(job_id, "separating_vocals", 32.0, "Хөгжмийн аянаас хүний хоолойг тусгаарлаж байна...")
+                vocal_tf_path = tf_path + "_vocals.wav"
+                if extract_vocals_for_lyrics(transcribe_input_path, vocal_tf_path):
+                    transcribe_input_path = vocal_tf_path
 
-        # 2. Fall back to faster-whisper if no segments yet
-        if not segments_data:
-            try:
-                whisper_model = get_whisper_model(model_name)
-                lang_arg = None if language in ("auto", "") else language
-                segments, info = whisper_model.transcribe(
-                    transcribe_input_path,
-                    language=lang_arg,
-                    beam_size=5,
-                    word_timestamps=True,
-                    vad_filter=True,
-                )
-                detected_lang = getattr(info, "language", detected_lang) or detected_lang
-                for idx, s in enumerate(segments, start=1):
-                    clean_txt = format_speech_text(s.text.strip(), auto_punct=False)
-                    if not clean_txt:
-                        continue
-                    words_list = []
-                    if hasattr(s, "words") and s.words:
-                        for w in s.words:
-                            words_list.append({
-                                "word": w.word.strip(),
-                                "start": round(float(w.start), 3),
-                                "end": round(float(w.end), 3),
-                                "probability": round(float(getattr(w, "probability", 1.0)), 2),
-                            })
+            _set_job_progress(job_id, "transcribing", 48.0, f"Whisper ({model_name}) загвараар үг ба цагийн код задалж байна...")
+            # 1. Try local whisper.cpp CLI first for fast, reliable timestamped segmentation
+            if find_whisper_cpp_binary() and (find_local_ggml_model(model_name) or find_local_ggml_model("tiny")):
+                try:
+                    mn_prompt = (
+                        build_whisper_initial_prompt(cfg_lyrics.get("custom_vocabulary"))
+                        if detected_lang == "mn"
+                        else None
+                    )
+                    txt_cpp, segs_cpp, cpp_err = transcribe_with_whisper_cpp_cli(
+                        transcribe_input_path,
+                        model_name=model_name,
+                        language=detected_lang,
+                        use_gpu=cfg_lyrics.get("use_gpu", True),
+                        threads=cfg_lyrics.get("cpu_threads", 6),
+                        timeout_sec=1800.0,
+                        initial_prompt=mn_prompt,
+                    )
+                    if not cpp_err and segs_cpp:
+                        segments_data = segs_cpp
+                        full_text = txt_cpp
+                    elif cpp_err:
+                        logger.warning("[AutoLyrics] whisper.cpp warning: %s", cpp_err.encode("ascii", "replace").decode("ascii"))
+                except Exception as cpp_e:
+                    logger.warning("[AutoLyrics] whisper.cpp exc: %s", str(cpp_e).encode("ascii", "replace").decode("ascii"))
+
+            # 2. Fall back to faster-whisper if no segments yet
+            if not segments_data:
+                try:
+                    whisper_model = get_whisper_model(model_name)
+                    lang_arg = None if language in ("auto", "") else language
+                    segments, info = whisper_model.transcribe(
+                        transcribe_input_path,
+                        language=lang_arg,
+                        beam_size=5,
+                        word_timestamps=True,
+                        vad_filter=True,
+                    )
+                    detected_lang = getattr(info, "language", detected_lang) or detected_lang
+                    for idx, s in enumerate(segments, start=1):
+                        clean_txt = format_speech_text(s.text.strip(), auto_punct=False)
+                        if not clean_txt:
+                            continue
+                        words_list = []
+                        if hasattr(s, "words") and s.words:
+                            for w in s.words:
+                                words_list.append({
+                                    "word": w.word.strip(),
+                                    "start": round(float(w.start), 3),
+                                    "end": round(float(w.end), 3),
+                                    "probability": round(float(getattr(w, "probability", 1.0)), 2),
+                                })
+                        segments_data.append({
+                            "id": idx,
+                            "start": round(float(s.start), 3),
+                            "end": round(float(s.end), 3),
+                            "text": clean_txt,
+                            "words": words_list,
+                        })
+                    full_text = " ".join([s["text"] for s in segments_data]).strip()
+                except Exception as whisper_err:
+                    logger.warning("[AutoLyrics] Whisper fallback: %s", str(whisper_err).encode("ascii", "replace").decode("ascii"))
+
+            # 2.5 Enhance Mongolian lyrics accuracy with neural Mongolian STT on voiced segments when online is allowed
+            if detected_lang == "mn" and not cfg_lyrics.get("offline_only", False) and HAS_SR:
+                _set_job_progress(job_id, "refining_mn", 74.0, "Монгол хэлний сегментүүдийг нарийвчлан синк хийж байна...")
+                try:
+                    import soundfile as sf
+                    wav_src = transcribe_input_path if os.path.isfile(transcribe_input_path) else pcm_wav_path
+                    if wav_src and os.path.isfile(wav_src) and os.path.getsize(wav_src) < 350 * 1024 * 1024:
+                        audio_arr, sr_arr = sf.read(wav_src, dtype="float32")
+                        if audio_arr.ndim > 1:
+                            audio_arr = np.mean(audio_arr, axis=1)
+                        total_audio_dur = float(len(audio_arr)) / max(1, int(sr_arr))
+
+                        covered_dur = sum(max(0.0, float(s.get("end", 0)) - float(s.get("start", 0))) for s in segments_data)
+                        if (not segments_data or covered_dur < total_audio_dur * 0.25) and total_audio_dur >= 1.5:
+                            segments_data = []
+                            win_s = 8.0
+                            t_cur = 0.0
+                            idx_counter = 1
+                            while t_cur < total_audio_dur - 0.35:
+                                t_end = min(total_audio_dur, t_cur + win_s)
+                                segments_data.append({
+                                    "id": idx_counter,
+                                    "start": round(t_cur, 3),
+                                    "end": round(t_end, 3),
+                                    "text": "",
+                                    "words": [],
+                                    "model_used": model_name,
+                                    "timing_source": "whisper_token_timestamps",
+                                })
+                                idx_counter += 1
+                                t_cur = t_end
+                        else:
+                            expanded_segs = []
+                            for seg in segments_data:
+                                s_t = max(0.0, float(seg.get("start", 0.0)))
+                                if s_t >= total_audio_dur - 0.25:
+                                    continue
+                                e_t = min(total_audio_dur, float(seg.get("end", s_t + 2.0)))
+                                dur = e_t - s_t
+                                if dur < 0.25:
+                                    continue
+                                raw_seg_txt = seg.get("text", "")
+                                if not re.search(r"[А-ЯӨҮЁа-яөүёA-Za-z0-9\u3040-\u30ff\u4e00-\u9faf]", raw_seg_txt):
+                                    seg["text"] = ""
+                                    seg["words"] = []
+                                if dur > 10.0:
+                                    n_chunks = max(2, int(np.ceil(dur / 7.5)))
+                                    c_dur = dur / n_chunks
+                                    for ci in range(n_chunks):
+                                        cs = round(s_t + ci * c_dur, 3)
+                                        ce = round(min(total_audio_dur, s_t + (ci + 1) * c_dur), 3)
+                                        if ce - cs < 0.25:
+                                            continue
+                                        sub = dict(seg)
+                                        sub["start"] = cs
+                                        sub["end"] = ce
+                                        sub["text"] = ""
+                                        sub["words"] = []
+                                        expanded_segs.append(sub)
+                                else:
+                                    seg["end"] = round(e_t, 3)
+                                    expanded_segs.append(seg)
+                            segments_data = expanded_segs
+
+                        def _refine_one_seg(seg_obj: dict) -> bool:
+                            s_t = max(0.0, float(seg_obj.get("start", 0.0)))
+                            e_t = float(seg_obj.get("end", s_t + 2.0))
+                            dur = e_t - s_t
+                            if dur < 0.35 or dur > 25.0:
+                                return False
+                            s_idx = int(s_t * sr_arr)
+                            e_idx = min(len(audio_arr), int(e_t * sr_arr))
+                            if e_idx - s_idx < int(0.3 * sr_arr):
+                                return False
+                            clip = audio_arr[s_idx:e_idx]
+                            clip_rms = float(np.sqrt(np.mean(clip * clip)))
+                            if clip_rms < 0.0035:
+                                return False
+                            clip_wav = encode_wav_bytes(clip, int(sr_arr))
+                            mn_txt, _conf, _net_err = _recognize_single_lang(clip_wav, "mn-MN", allow_online=True)
+                            if mn_txt and len(mn_txt.strip()) >= 2:
+                                clean_mn = format_speech_text(mn_txt.strip(), auto_punct=False)
+                                if clean_mn:
+                                    seg_obj["text"] = clean_mn
+                                    words_split = [w for w in clean_mn.split() if w]
+                                    if words_split:
+                                        w_dur = dur / len(words_split)
+                                        seg_obj["words"] = [
+                                            {
+                                                "word": w,
+                                                "start": round(s_t + i * w_dur, 3),
+                                                "end": round(s_t + (i + 1) * w_dur, 3),
+                                                "probability": 0.96,
+                                            }
+                                            for i, w in enumerate(words_split)
+                                        ]
+                                    return True
+                            return False
+
+                        with ThreadPoolExecutor(max_workers=6) as pool:
+                            results = list(pool.map(_refine_one_seg, segments_data[:120]))
+                        segments_data = [s for s in segments_data if s.get("text", "").strip()]
+                        for idx_new, s_obj in enumerate(segments_data, start=1):
+                            s_obj["id"] = idx_new
+                        if any(results):
+                            full_text = " ".join([s["text"] for s in segments_data if s.get("text")]).strip()
+                except Exception as ref_err:
+                    logger.debug("[AutoLyrics] Mongolian segment refinement skipped: %s", str(ref_err))
+
+            # 3. If still no segments, fall back to speech recognition
+            if not segments_data:
+                raw_text = ""
+                read_target = transcribe_input_path if os.path.isfile(transcribe_input_path) else tf_path
+                if os.path.isfile(read_target) and os.path.getsize(read_target) <= 50 * 1024 * 1024:
+                    with open(read_target, "rb") as rf:
+                        raw_text, _ = transcribe_wav_bytes(rf.read(), language=detected_lang)
+                if not raw_text:
+                    _set_job_progress(job_id, "complete", 100.0, "Дууны үг олдсонгүй.", done=True)
+                    return {
+                        "status": "ok",
+                        "language": detected_lang,
+                        "text": "",
+                        "segments": [],
+                        "lrc": generate_lrc([], title=title, artist=artist),
+                        "srt": "",
+                        "vtt": "WEBVTT\r\n",
+                    }
+                full_text = raw_text
+                sentences = [s.strip() for s in re.split(r"[.!?\n]+", raw_text) if s.strip()]
+                cur_t = 0.5
+                for idx, sent in enumerate(sentences, start=1):
+                    dur = max(2.0, len(sent) * 0.08)
                     segments_data.append({
                         "id": idx,
-                        "start": round(float(s.start), 3),
-                        "end": round(float(s.end), 3),
-                        "text": clean_txt,
-                        "words": words_list,
+                        "start": round(cur_t, 3),
+                        "end": round(cur_t + dur, 3),
+                        "text": sent,
+                        "words": [],
                     })
-                full_text = " ".join([s["text"] for s in segments_data]).strip()
-            except Exception as whisper_err:
-                logger.warning("[AutoLyrics] Whisper fallback: %s", str(whisper_err).encode("ascii", "replace").decode("ascii"))
+                    cur_t += dur + 0.5
 
-        # 2.5 Enhance Mongolian lyrics accuracy with neural Mongolian STT on voiced segments when online is allowed
-        if detected_lang == "mn" and not cfg_lyrics.get("offline_only", False) and HAS_SR:
-            try:
-                import soundfile as sf
-                from concurrent.futures import ThreadPoolExecutor
-                wav_src = transcribe_input_path if os.path.isfile(transcribe_input_path) else pcm_wav_path
-                if wav_src and os.path.isfile(wav_src) and os.path.getsize(wav_src) < 350 * 1024 * 1024:
-                    audio_arr, sr_arr = sf.read(wav_src, dtype="float32")
-                    if audio_arr.ndim > 1:
-                        audio_arr = np.mean(audio_arr, axis=1)
-                    total_audio_dur = float(len(audio_arr)) / max(1, int(sr_arr))
+            if segments_data:
+                segments_data = clean_lyrics_segments(segments_data, language=detected_lang)
+                full_text = " ".join([s["text"] for s in segments_data if s.get("text")]).strip()
 
-                    # Split any overly long segments (>12s) into ~8s chunks, or create windows if Whisper missed coverage
-                    covered_dur = sum(max(0.0, float(s.get("end", 0)) - float(s.get("start", 0))) for s in segments_data)
-                    if (not segments_data or covered_dur < total_audio_dur * 0.25) and total_audio_dur >= 1.5:
-                        segments_data = []
-                        win_s = 8.0
-                        t_cur = 0.0
-                        idx_counter = 1
-                        while t_cur < total_audio_dur - 0.35:
-                            t_end = min(total_audio_dur, t_cur + win_s)
-                            segments_data.append({
-                                "id": idx_counter,
-                                "start": round(t_cur, 3),
-                                "end": round(t_end, 3),
-                                "text": "",
-                                "words": [],
-                                "model_used": model_name,
-                                "timing_source": "whisper_token_timestamps",
-                            })
-                            idx_counter += 1
-                            t_cur = t_end
-                    else:
-                        expanded_segs = []
-                        for seg in segments_data:
-                            s_t = max(0.0, float(seg.get("start", 0.0)))
-                            if s_t >= total_audio_dur - 0.25:
-                                continue
-                            e_t = min(total_audio_dur, float(seg.get("end", s_t + 2.0)))
-                            dur = e_t - s_t
-                            if dur < 0.25:
-                                continue
-                            # Strip non-Cyrillic/Latin/CJK hallucinated glyphs (e.g. "Ḥ Ḥ Ḥ") on Mongolian tracks
-                            raw_seg_txt = seg.get("text", "")
-                            if not re.search(r"[А-ЯӨҮЁа-яөүёA-Za-z0-9\u3040-\u30ff\u4e00-\u9faf]", raw_seg_txt):
-                                seg["text"] = ""
-                                seg["words"] = []
-                            if dur > 10.0:
-                                n_chunks = max(2, int(np.ceil(dur / 7.5)))
-                                c_dur = dur / n_chunks
-                                for ci in range(n_chunks):
-                                    cs = round(s_t + ci * c_dur, 3)
-                                    ce = round(min(total_audio_dur, s_t + (ci + 1) * c_dur), 3)
-                                    if ce - cs < 0.25:
-                                        continue
-                                    sub = dict(seg)
-                                    sub["start"] = cs
-                                    sub["end"] = ce
-                                    sub["text"] = ""
-                                    sub["words"] = []
-                                    expanded_segs.append(sub)
-                            else:
-                                seg["end"] = round(e_t, 3)
-                                expanded_segs.append(seg)
-                        segments_data = expanded_segs
+            lrc_text = generate_lrc(segments_data, title=title, artist=artist)
+            srt_text = generate_srt(segments_data)
+            vtt_text = generate_vtt(segments_data)
 
-                    def _refine_one_seg(seg_obj: dict) -> bool:
-                        s_t = max(0.0, float(seg_obj.get("start", 0.0)))
-                        e_t = float(seg_obj.get("end", s_t + 2.0))
-                        dur = e_t - s_t
-                        if dur < 0.35 or dur > 25.0:
-                            return False
-                        s_idx = int(s_t * sr_arr)
-                        e_idx = min(len(audio_arr), int(e_t * sr_arr))
-                        if e_idx - s_idx < int(0.3 * sr_arr):
-                            return False
-                        clip = audio_arr[s_idx:e_idx]
-                        clip_rms = float(np.sqrt(np.mean(clip * clip)))
-                        if clip_rms < 0.0035:
-                            return False
-                        clip_wav = encode_wav_bytes(clip, int(sr_arr))
-                        mn_txt, _conf, _net_err = _recognize_single_lang(clip_wav, "mn-MN", allow_online=True)
-                        if mn_txt and len(mn_txt.strip()) >= 2:
-                            clean_mn = format_speech_text(mn_txt.strip(), auto_punct=False)
-                            if clean_mn:
-                                seg_obj["text"] = clean_mn
-                                words_split = [w for w in clean_mn.split() if w]
-                                if words_split:
-                                    w_dur = dur / len(words_split)
-                                    seg_obj["words"] = [
-                                        {
-                                            "word": w,
-                                            "start": round(s_t + i * w_dur, 3),
-                                            "end": round(s_t + (i + 1) * w_dur, 3),
-                                            "probability": 0.96,
-                                        }
-                                        for i, w in enumerate(words_split)
-                                    ]
-                                return True
-                        return False
+            actual_model = (
+                segments_data[0].get("model_used", model_name)
+                if segments_data and "model_used" in segments_data[0]
+                else (model_name if find_local_ggml_model(model_name) else "tiny")
+            )
+            timing_source = (
+                segments_data[0].get("timing_source", "whisper_token_timestamps")
+                if segments_data
+                else "none"
+            )
+            fallback_notice = (
+                f"Загвар '{model_name}' диск дээр олдсонгүй; локал 'tiny'-г ашиглав."
+                if actual_model != model_name
+                else ""
+            )
 
-                    with ThreadPoolExecutor(max_workers=6) as pool:
-                        results = list(pool.map(_refine_one_seg, segments_data[:120]))
-                    segments_data = [s for s in segments_data if s.get("text", "").strip()]
-                    for idx_new, s_obj in enumerate(segments_data, start=1):
-                        s_obj["id"] = idx_new
-                    if any(results):
-                        full_text = " ".join([s["text"] for s in segments_data if s.get("text")]).strip()
-            except Exception as ref_err:
-                logger.debug("[AutoLyrics] Mongolian segment refinement skipped: %s", str(ref_err))
+            _set_job_progress(job_id, "complete", 100.0, "Синхрон үг амжилттай үүслээ!", done=True)
+            return {
+                "status": "ok",
+                "language": detected_lang,
+                "text": full_text,
+                "model_requested": model_name,
+                "model_used": actual_model,
+                "fallback_notice": fallback_notice,
+                "timing_source": timing_source,
+                "vocal_isolated": bool(vocal_tf_path and transcribe_input_path == vocal_tf_path),
+                "segments": segments_data,
+                "lrc": lrc_text,
+                "srt": srt_text,
+                "vtt": vtt_text,
+            }
 
-        # 3. If still no segments, fall back to speech recognition
-        if not segments_data:
-            raw_text = ""
-            read_target = transcribe_input_path if os.path.isfile(transcribe_input_path) else tf_path
-            if os.path.isfile(read_target) and os.path.getsize(read_target) <= 50 * 1024 * 1024:
-                with open(read_target, "rb") as rf:
-                    raw_text, _ = transcribe_wav_bytes(rf.read(), language=detected_lang)
-            if not raw_text:
-                return {
-                    "status": "ok",
-                    "language": detected_lang,
-                    "text": "",
-                    "segments": [],
-                    "lrc": generate_lrc([], title=title, artist=artist),
-                    "srt": "",
-                    "vtt": "WEBVTT\r\n",
-                }
-            full_text = raw_text
-            sentences = [s.strip() for s in re.split(r"[.!?\n]+", raw_text) if s.strip()]
-            cur_t = 0.5
-            for idx, sent in enumerate(sentences, start=1):
-                dur = max(2.0, len(sent) * 0.08)
-                segments_data.append({
-                    "id": idx,
-                    "start": round(cur_t, 3),
-                    "end": round(cur_t + dur, 3),
-                    "text": sent,
-                    "words": [],
-                })
-                cur_t += dur + 0.5
-
-        if segments_data:
-            segments_data = clean_lyrics_segments(segments_data, language=detected_lang)
-            full_text = " ".join([s["text"] for s in segments_data if s.get("text")]).strip()
-
-        lrc_text = generate_lrc(segments_data, title=title, artist=artist)
-        srt_text = generate_srt(segments_data)
-        vtt_text = generate_vtt(segments_data)
-
-        actual_model = (
-            segments_data[0].get("model_used", model_name)
-            if segments_data and "model_used" in segments_data[0]
-            else (model_name if find_local_ggml_model(model_name) else "tiny")
-        )
-        timing_source = (
-            segments_data[0].get("timing_source", "whisper_token_timestamps")
-            if segments_data
-            else "none"
-        )
-        fallback_notice = (
-            f"Загвар '{model_name}' диск дээр олдсонгүй; локал 'tiny'-г ашиглав."
-            if actual_model != model_name
-            else ""
-        )
-
-        return {
-            "status": "ok",
-            "language": detected_lang,
-            "text": full_text,
-            "model_requested": model_name,
-            "model_used": actual_model,
-            "fallback_notice": fallback_notice,
-            "timing_source": timing_source,
-            "vocal_isolated": bool(vocal_tf_path and transcribe_input_path == vocal_tf_path),
-            "segments": segments_data,
-            "lrc": lrc_text,
-            "srt": srt_text,
-            "vtt": vtt_text,
-        }
+        return await loop.run_in_executor(_HEAVY_EXECUTOR, _process_auto_lyrics_sync)
     finally:
         for cleanup_p in (vocal_tf_path, pcm_wav_path, tf_path):
             if cleanup_p and os.path.exists(cleanup_p):

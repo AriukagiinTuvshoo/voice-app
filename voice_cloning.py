@@ -118,6 +118,23 @@ def validate_reference_audio(
     if clipped_ratio > 0.15:
         raise ValueError("Бичлэгт хэт их аудио clipping (дуу хагаралт) үүссэн байна. Микрофоны дууг бууруулж дахин бичнэ үү.")
 
+    # Check voiced speech activity & SNR gate (prevents pure faint hum/silence/noise profiles)
+    frame_len = max(160, int(0.025 * sr))
+    hop_len = max(80, int(0.010 * sr))
+    if len(samples) >= frame_len * 4 and rms < 0.03:
+        frame_energies = []
+        for idx in range(0, len(samples) - frame_len + 1, hop_len):
+            fr = samples[idx : idx + frame_len]
+            frame_energies.append(float(np.sqrt(np.mean(fr * fr) + 1e-12)))
+        if frame_energies:
+            arr_e = np.array(frame_energies, dtype=np.float32)
+            noise_floor = float(np.percentile(arr_e, 15))
+            speech_peak = float(np.percentile(arr_e, 90))
+            voiced_ratio = float(np.mean(arr_e > max(noise_floor * 1.5, 0.006)))
+            snr_db = 20.0 * np.log10(max(speech_peak, 1e-6) / max(noise_floor, 1e-6))
+            if voiced_ratio < 0.10 and snr_db < 5.0:
+                raise ValueError("Хүний яриа тодорхой сонсогдохгүй эсвэл арын шуугиан хэт өндөр байна. Чимээгүй орчинд тод ярьж бичнэ үү.")
+
     return samples, sr, duration_s
 
 
@@ -148,21 +165,34 @@ def create_voice_profile(
     # Save clean reference WAV
     sf.write(wav_path, samples, sr, subtype="PCM_16")
 
-    # Analyze fundamental frequency (F0) estimate
-    # Simple autocorrelation pitch estimation
-    corr = np.correlate(samples[: min(len(samples), sr * 2)], samples[: min(len(samples), sr * 2)], mode="full")
-    corr = corr[len(corr) // 2 :]
-    min_lag = int(sr / 350)  # max 350 Hz
-    max_lag = int(sr / 70)   # min 70 Hz
-    peak_lag = min_lag + np.argmax(corr[min_lag:max_lag])
-    f0 = float(sr / peak_lag) if peak_lag > 0 else 140.0
+    # Analyze full prosody & 513-bin Cepstral Vocal Tract Envelope at 24kHz
+    prosody: Dict[str, Any] = {}
+    try:
+        import voice_dsp
+        samples_24k = samples
+        if sr != 24000:
+            n_out = max(1, int(round(len(samples) * 24000.0 / sr)))
+            x_old = np.linspace(0.0, 1.0, len(samples), dtype=np.float64)
+            x_new = np.linspace(0.0, 1.0, n_out, dtype=np.float64)
+            samples_24k = np.interp(x_new, x_old, samples).astype(np.float32)
+        samples_24k = voice_dsp.trim_silence(samples_24k, 24000)
+        prosody = voice_dsp.analyze_speaker_prosody(samples_24k, 24000)
+        f0 = float(prosody.get("f0", 140.0))
+    except Exception:
+        corr = np.correlate(samples[: min(len(samples), sr * 2)], samples[: min(len(samples), sr * 2)], mode="full")
+        corr = corr[len(corr) // 2 :]
+        min_lag = int(sr / 350)
+        max_lag = int(sr / 70)
+        peak_lag = min_lag + np.argmax(corr[min_lag:max_lag])
+        f0 = float(sr / peak_lag) if peak_lag > 0 else 140.0
 
     gender = "female" if f0 >= 165.0 else "male"
     gender_label = "Эмэгтэй" if gender == "female" else "Эрэгтэй"
     base_voice = "mn-MN-YesuiNeural" if gender == "female" else "mn-MN-BataaNeural"
     base_f0 = 210.0 if gender == "female" else 122.0
-    pitch_ratio = round(float(np.clip(f0 / base_f0, 0.80, 1.22)), 2)
+    pitch_ratio = round(float(np.clip(f0 / base_f0, 0.80, 1.25)), 2)
     clean_transcript = (ref_transcript or "").strip()[:500]
+    formant_centroid = float(prosody.get("formant_centroid", 1200.0))
 
     profile = {
         "id": voice_id,
@@ -173,6 +203,12 @@ def create_voice_profile(
         "pitch": pitch_ratio,
         "speed": 1.0,
         "f0": round(f0, 1),
+        "formant_centroid": round(formant_centroid, 1),
+        "rate_hz": prosody.get("rate_hz", 5.0),
+        "pitch_spread_st": prosody.get("pitch_spread_st", 2.5),
+        "hnr_db": prosody.get("hnr_db", 6.0),
+        "presence_db": prosody.get("presence_db", -12.0),
+        "envelope": prosody.get("envelope", []),
         "duration": round(duration_s, 2),
         "sample_rate": sr,
         "consent_given": True,
@@ -180,7 +216,7 @@ def create_voice_profile(
         "refText": clean_transcript,
         "sample_url": f"/api/voice-profiles/{voice_id}/audio",
         "sampleUrl": f"/api/voice-profiles/{voice_id}/audio",
-        "description": f"{gender_label} • f₀={f0:.0f}Hz • {duration_s:.1f}с",
+        "description": f"{gender_label} • f₀={f0:.0f}Hz • Формант={formant_centroid:.0f}Hz • {duration_s:.1f}с",
         "tag": "Хувилсан",
         "createdAt": int(time.time() * 1000),
     }

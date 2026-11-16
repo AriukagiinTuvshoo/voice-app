@@ -15,7 +15,8 @@ import os
 import re
 import shutil
 import subprocess
-from typing import Any, Dict, List, Optional, Tuple
+import sys
+from typing import Any, Callable, Dict, List, Optional, Tuple
 
 KARAOKE_THEMES: Dict[str, Dict[str, str]] = {
     "gold": {
@@ -186,6 +187,67 @@ def generate_karaoke_ass(
     return "\r\n".join(lines) + "\r\n"
 
 
+_HW_ENCODER_CACHE: Dict[str, str] = {}
+
+
+def detect_hw_h264_encoder(bin_path: str) -> str:
+    """Probe FFmpeg once for hardware H.264 encoders (NVENC/QSV/AMF), fallback to libx264."""
+    if bin_path in _HW_ENCODER_CACHE:
+        return _HW_ENCODER_CACHE[bin_path]
+    chosen = "libx264"
+    try:
+        creationflags = subprocess.CREATE_NO_WINDOW if sys.platform == "win32" else 0
+        proc = subprocess.run(
+            [bin_path, "-hide_banner", "-encoders"],
+            stdout=subprocess.PIPE,
+            stderr=subprocess.PIPE,
+            text=True,
+            timeout=5,
+            creationflags=creationflags,
+        )
+        out = proc.stdout or ""
+        for cand in ("h264_nvenc", "h264_qsv", "h264_amf"):
+            if cand in out:
+                test_proc = subprocess.run(
+                    [
+                        bin_path, "-y", "-f", "lavfi", "-i", "color=c=black:s=64x64:d=0.1",
+                        "-c:v", cand, "-f", "null", "-",
+                    ],
+                    stdout=subprocess.PIPE,
+                    stderr=subprocess.PIPE,
+                    timeout=5,
+                    creationflags=creationflags,
+                )
+                if test_proc.returncode == 0:
+                    chosen = cand
+                    break
+    except Exception:
+        chosen = "libx264"
+    _HW_ENCODER_CACHE[bin_path] = chosen
+    return chosen
+
+
+def _probe_audio_duration_s(bin_path: str, audio_path: str) -> float:
+    """Read total audio duration in seconds from FFmpeg stderr header for accurate progress %."""
+    try:
+        creationflags = subprocess.CREATE_NO_WINDOW if sys.platform == "win32" else 0
+        proc = subprocess.run(
+            [bin_path, "-i", audio_path],
+            stdout=subprocess.PIPE,
+            stderr=subprocess.PIPE,
+            text=True,
+            timeout=8,
+            creationflags=creationflags,
+        )
+        m = re.search(r"Duration:\s*(\d+):(\d+):(\d+(?:\.\d+)?)", proc.stderr or "")
+        if m:
+            h, mn, sec = int(m.group(1)), int(m.group(2)), float(m.group(3))
+            return max(0.1, h * 3600 + mn * 60 + sec)
+    except Exception:
+        pass
+    return 0.0
+
+
 def export_karaoke_video(
     audio_path: str,
     ass_path: str,
@@ -195,10 +257,11 @@ def export_karaoke_video(
     resolution: str = "1280x720",
     ffmpeg_binary: Optional[str] = None,
     background_image_path: Optional[str] = None,
+    progress_callback: Optional[Callable[[float], None]] = None,
 ) -> bool:
     """
     Render a video using FFmpeg with hard-burned ASS karaoke subtitles over a clean color
-    or user-supplied background image.
+    or user-supplied background image. Supports hardware H.264 acceleration & real-time progress.
     """
     bin_path = ffmpeg_binary or find_system_or_bundled_ffmpeg()
     if not bin_path or not os.path.exists(bin_path):
@@ -216,52 +279,84 @@ def export_karaoke_video(
     if not re.match(r"^#[0-9a-fA-F]{6}$", background_color or ""):
         background_color = "#0f172a"
 
-    escaped_ass = ass_path.replace("\\", "/").replace(":", "\\:")
+    abs_ass = os.path.abspath(ass_path)
+    ass_dir = os.path.dirname(abs_ass)
+    ass_filename = os.path.basename(abs_ass)
+    abs_audio = os.path.abspath(audio_path)
+    abs_out = os.path.abspath(output_mp4_path)
+    abs_bg = os.path.abspath(background_image_path) if background_image_path and os.path.isfile(background_image_path) else None
 
-    if background_image_path and os.path.isfile(background_image_path):
-        vf_chain = (
-            f"scale={res_w}:{res_h}:force_original_aspect_ratio=increase,"
-            f"crop={res_w}:{res_h},"
-            f"eq=brightness=-0.22:saturation=0.9,"
-            f"subtitles='{escaped_ass}'"
+    total_dur = duration_s or (_probe_audio_duration_s(bin_path, abs_audio) if progress_callback else 0.0)
+    encoder = detect_hw_h264_encoder(bin_path)
+
+    def _build_cmd(v_codec: str) -> List[str]:
+        v_opts = (
+            ["-c:v", v_codec, "-preset", "p4", "-cq", "23"]
+            if v_codec == "h264_nvenc"
+            else ["-c:v", v_codec, "-b:v", "4M"]
+            if v_codec in ("h264_qsv", "h264_amf")
+            else ["-c:v", "libx264", "-preset", "veryfast", "-crf", "23", "-threads", "0"]
         )
-        cmd = [
-            bin_path,
-            "-y",
-            "-loop", "1",
-            "-framerate", "30",
-            "-i", background_image_path,
-            "-i", audio_path,
-            "-vf", vf_chain,
-            "-c:v", "libx264",
-            "-preset", "ultrafast",
-            "-crf", "23",
-            "-c:a", "aac",
-            "-b:a", "192k",
-            "-shortest",
-            "-pix_fmt", "yuv420p",
-            output_mp4_path,
-        ]
-    else:
-        cmd = [
-            bin_path,
-            "-y",
-            "-f", "lavfi",
-            "-i", f"color=c={background_color}:s={resolution}:r=30",
-            "-i", audio_path,
-            "-vf", f"subtitles='{escaped_ass}'",
-            "-c:v", "libx264",
-            "-preset", "ultrafast",
-            "-crf", "23",
-            "-c:a", "aac",
-            "-b:a", "192k",
-            "-shortest",
-            "-pix_fmt", "yuv420p",
-            output_mp4_path,
+        if abs_bg:
+            vf_chain = (
+                f"scale={res_w}:{res_h}:force_original_aspect_ratio=increase,"
+                f"crop={res_w}:{res_h},"
+                f"eq=brightness=-0.22:saturation=0.9,"
+                f"subtitles='{ass_filename}'"
+            )
+            return [
+                bin_path, "-y", "-progress", "pipe:1", "-nostats",
+                "-loop", "1", "-framerate", "30", "-i", abs_bg,
+                "-i", abs_audio,
+                "-vf", vf_chain,
+                *v_opts,
+                "-c:a", "aac", "-b:a", "192k",
+                "-shortest", "-pix_fmt", "yuv420p",
+                abs_out,
+            ]
+        return [
+            bin_path, "-y", "-progress", "pipe:1", "-nostats",
+            "-f", "lavfi", "-i", f"color=c={background_color}:s={resolution}:r=30",
+            "-i", abs_audio,
+            "-vf", f"subtitles='{ass_filename}'",
+            *v_opts,
+            "-c:a", "aac", "-b:a", "192k",
+            "-shortest", "-pix_fmt", "yuv420p",
+            abs_out,
         ]
 
-    proc = subprocess.run(cmd, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, timeout=180)
-    if proc.returncode != 0:
-        raise RuntimeError(f"FFmpeg video export failed (exit {proc.returncode}): {proc.stderr[:400]}")
+    def _run_ffmpeg(cmd: List[str]) -> Tuple[int, str]:
+        creationflags = subprocess.CREATE_NO_WINDOW if sys.platform == "win32" else 0
+        proc = subprocess.Popen(
+            cmd,
+            cwd=ass_dir,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.PIPE,
+            text=True,
+            encoding="utf-8",
+            errors="replace",
+            creationflags=creationflags,
+        )
+        if proc.stdout:
+            for line in proc.stdout:
+                line = line.strip()
+                if line.startswith("out_time_ms=") and progress_callback and total_dur and total_dur > 0:
+                    try:
+                        ms_val = int(line.split("=", 1)[1])
+                        pct = min(99.0, max(1.0, (ms_val / 1_000_000.0) / total_dur * 100.0))
+                        progress_callback(pct)
+                    except ValueError:
+                        pass
+                elif line == "progress=end" and progress_callback:
+                    progress_callback(100.0)
+        stderr_out = proc.stderr.read() if proc.stderr else ""
+        rc = proc.wait(timeout=900)
+        return rc, stderr_out
 
-    return os.path.isfile(output_mp4_path) and os.path.getsize(output_mp4_path) > 1000
+    rc, err_txt = _run_ffmpeg(_build_cmd(encoder))
+    if rc != 0 and encoder != "libx264":
+        rc, err_txt = _run_ffmpeg(_build_cmd("libx264"))
+    if rc != 0:
+        raise RuntimeError(f"FFmpeg video export failed (exit {rc}): {err_txt[:400]}")
+
+    return os.path.isfile(abs_out) and os.path.getsize(abs_out) > 1000
