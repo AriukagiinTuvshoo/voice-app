@@ -4566,16 +4566,23 @@ async def api_lyrics_export_video(
     """
     Render video with hard-burned karaoke subtitles using FFmpeg.
     """
-    if not is_ffmpeg_available():
-        raise HTTPException(status_code=503, detail="FFmpeg суулгаагүй тул видео үүсгэх боломжгүй байна. Субтитр .ASS файлаар татаж авна уу.")
-
-    tmp_dir = os.path.join(STEMS_DIR, f"video_{uuid.uuid4().hex[:8]}")
-    os.makedirs(tmp_dir, exist_ok=True)
+    import shutil
 
     if len(ass_content) > 5 * 1024 * 1024:
         raise HTTPException(status_code=413, detail="ASS субтитрын хэмжээ хэтэрсэн байна.")
+
+    tmp_dir = os.path.join(STEMS_DIR, f"video_{uuid.uuid4().hex[:8]}")
+    os.makedirs(tmp_dir, exist_ok=True)
     audio_path = os.path.join(tmp_dir, "input_audio.wav")
-    await stream_upload_to_file(audio, audio_path, max_bytes=100 * 1024 * 1024)
+    try:
+        await stream_upload_to_file(audio, audio_path, max_bytes=100 * 1024 * 1024)
+    except HTTPException:
+        shutil.rmtree(tmp_dir, ignore_errors=True)
+        raise
+
+    if not is_ffmpeg_available():
+        shutil.rmtree(tmp_dir, ignore_errors=True)
+        raise HTTPException(status_code=503, detail="FFmpeg суулгаагүй тул видео үүсгэх боломжгүй байна. Субтитр .ASS файлаар татаж авна уу.")
 
     ass_path = os.path.join(tmp_dir, "karaoke.ass")
     with open(ass_path, "w", encoding="utf-8") as f:
