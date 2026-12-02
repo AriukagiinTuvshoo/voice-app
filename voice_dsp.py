@@ -343,15 +343,15 @@ def encode_wav_bytes(samples: np.ndarray, sample_rate: int = TARGET_SR) -> bytes
     return buf.getvalue()
 
 
-def trim_silence(samples: np.ndarray, sample_rate: int, threshold_db: float = -45.0) -> np.ndarray:
-    """Trim leading and trailing silence while keeping natural 60ms breath padding."""
+def trim_silence(samples: np.ndarray, sample_rate: int, threshold_db: float = -45.0, pad_ms: float = 60.0) -> np.ndarray:
+    """Trim leading and trailing silence while keeping natural breath padding."""
     if samples.size == 0:
         return samples
     floor = 10.0 ** (threshold_db / 20.0)
     voiced = np.flatnonzero(np.abs(samples) > floor)
     if voiced.size == 0:
         return samples
-    margin = int(sample_rate * 0.06)
+    margin = int(sample_rate * max(0.0, pad_ms) / 1000.0)
     start = max(0, int(voiced[0]) - margin)
     end = min(samples.size, int(voiced[-1]) + 1 + margin)
     return samples[start:end]
