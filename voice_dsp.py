@@ -1201,7 +1201,7 @@ def synthesize_natural_pause(
             sos_b = sp_signal.butter(2, [480.0 / nyq, min(0.92, 2300.0 / nyq)], btype="bandpass", output="sos")
             shaped_b = sp_signal.sosfiltfilt(sos_b, raw_b)
             peak_b = float(np.max(np.abs(shaped_b))) or 1.0
-            env_b = np.sin(np.linspace(0.0, math.pi, breath_len, dtype=np.float32)) ** 1.6
+            env_b = (np.maximum(0.0, np.sin(np.linspace(0.0, math.pi, breath_len, dtype=np.float64))) ** 1.6).astype(np.float32)
             # Subtle -38 dBFS human inhale breath placed right before next sentence
             breath_sig = (shaped_b / peak_b) * env_b * 0.011
             start_idx = max(0, n_samples - breath_len - int(sample_rate * 0.035))
