@@ -1,5 +1,5 @@
 ; Inno Setup Script for VOICE Desktop
-; Stage 5 Production Installer
+; Production Standalone Windows Installer (Zero-Dependency: Python 3.12 + FFmpeg + Whisper.cpp + Whisper Tiny Model)
 
 #define MyAppName "VOICE"
 #ifndef MyAppVersion
@@ -28,7 +28,7 @@ WizardStyle=modern
 PrivilegesRequired=lowest
 ArchitecturesInstallIn64BitMode=x64compatible
 UninstallDisplayIcon={app}\public\voice.ico
-UninstallDisplayName={#MyAppName} Speech & Dictation Suite
+UninstallDisplayName={#MyAppName} — Mongolian AI Speech, VoiceStudio & Auto-Lyrics
 
 [Languages]
 Name: "english"; MessagesFile: "compiler:Default.isl"
@@ -44,7 +44,9 @@ Source: "..\out\*"; DestDir: "{app}\out"; Flags: ignoreversion recursesubdirs cr
 Source: "..\public\*"; DestDir: "{app}\public"; Flags: ignoreversion recursesubdirs createallsubdirs
 ; Native AI audio binaries (FFmpeg with libass, whisper.cpp)
 Source: "..\tools\*"; DestDir: "{app}\tools"; Flags: ignoreversion recursesubdirs createallsubdirs skipifsourcedoesntexist
-; Standalone embedded Python runtime (optional)
+; Offline Whisper Tiny model (ready out of the box without internet)
+Source: "..\models\whisper\ggml-tiny.bin"; DestDir: "{app}\models\whisper"; Flags: ignoreversion skipifsourcedoesntexist
+; Standalone embedded Python 3.12 runtime
 Source: "..\runtime\*"; DestDir: "{app}\runtime"; Flags: ignoreversion recursesubdirs createallsubdirs skipifsourcedoesntexist
 ; Application Core & Modules
 Source: "..\dsp_compat.py"; DestDir: "{app}"; Flags: ignoreversion
@@ -71,23 +73,46 @@ Source: "..\README.md"; DestDir: "{app}"; Flags: ignoreversion
 Source: "..\LICENSE"; DestDir: "{app}"; Flags: ignoreversion
 
 [Icons]
-Name: "{autoprograms}\{#MyAppName}"; Filename: "{app}\{#MyAppExeName}"; IconFilename: "{app}\public\voice.ico"; Comment: "VOICE Speech, VoiceStudio & Dictation Suite"
-Name: "{autodesktop}\{#MyAppName}"; Filename: "{app}\{#MyAppExeName}"; IconFilename: "{app}\public\voice.ico"; Comment: "VOICE Speech, VoiceStudio & Dictation Suite"; Tasks: desktopicon
+Name: "{autoprograms}\{#MyAppName}"; Filename: "{app}\{#MyAppExeName}"; IconFilename: "{app}\public\voice.ico"; Comment: "VOICE — Mongolian AI Speech, VoiceStudio & Auto-Lyrics"; Flags: runminimized
+Name: "{autodesktop}\{#MyAppName}"; Filename: "{app}\{#MyAppExeName}"; IconFilename: "{app}\public\voice.ico"; Comment: "VOICE — Mongolian AI Speech, VoiceStudio & Auto-Lyrics"; Tasks: desktopicon; Flags: runminimized
 
 [Registry]
 Root: HKCU; Subkey: "Software\Microsoft\Windows\CurrentVersion\Run"; ValueType: string; ValueName: "VOICE"; ValueData: """{app}\Start-VOICE.bat"" --background"; Flags: uninsdeletevalue; Tasks: autostart
 
 [Run]
-; First-time environment setup: installs private Python venv and requirements
-Filename: "{app}\Install-VOICE.bat"; StatusMsg: "Configuring VOICE private Python environment and AI modules..."; Flags: runhidden
-; Launch application after setup
-Filename: "{app}\{#MyAppExeName}"; Description: "{cm:LaunchProgram,{#StringChange(MyAppName, '&', '&&')}}"; Flags: nowait postinstall skipifsilent
+; Only run Install-VOICE.bat if bundled standalone Python runtime is absent
+Filename: "{app}\Install-VOICE.bat"; StatusMsg: "Configuring VOICE private Python environment and AI modules..."; Flags: runhidden; Check: NeedsVenvSetup
+; Launch application cleanly minimized (zero CMD flash) after setup
+Filename: "{app}\{#MyAppExeName}"; Description: "{cm:LaunchProgram,{#StringChange(MyAppName, '&', '&&')}}"; Flags: nowait postinstall skipifsilent runminimized
 
 [Code]
+function NeedsVenvSetup(): Boolean;
+begin
+  Result := not FileExists(ExpandConstant('{app}\runtime\pythonw.exe'));
+end;
+
+function PrepareToInstall(var NeedsRestart: Boolean): String;
+var
+  ResultCode: Integer;
+begin
+  Result := '';
+  // Gracefully stop any running VOICE server before replacing files
+  Exec('powershell.exe',
+       '-NoProfile -WindowStyle Hidden -Command "Get-CimInstance Win32_Process -ErrorAction SilentlyContinue | Where-Object { $_.CommandLine -like ''*tts_server.py*'' } | ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }"',
+       '', SW_HIDE, ewWaitUntilTerminated, ResultCode);
+end;
+
 procedure CurUninstallStepChanged(CurUninstallStep: TUninstallStep);
 var
   UserDataDir: String;
+  ResultCode: Integer;
 begin
+  if CurUninstallStep = usUninstall then
+  begin
+    Exec('powershell.exe',
+         '-NoProfile -WindowStyle Hidden -Command "Get-CimInstance Win32_Process -ErrorAction SilentlyContinue | Where-Object { $_.CommandLine -like ''*tts_server.py*'' } | ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }"',
+         '', SW_HIDE, ewWaitUntilTerminated, ResultCode);
+  end;
   if CurUninstallStep = usPostUninstall then
   begin
     UserDataDir := ExpandConstant('{userappdata}\VOICE');
