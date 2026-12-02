@@ -12,7 +12,12 @@ from typing import List, Optional
 
 BASE = os.path.dirname(os.path.abspath(__file__))
 PORT = int(os.environ.get("VOICE_PORT", "8000"))
-OUT_FILE = os.path.join(BASE, "voice-diagnose.txt")
+try:
+    import voice_core as _vc
+    _DIAG_DATA_DIR = _vc.get_user_data_dir()
+except Exception:
+    _DIAG_DATA_DIR = BASE
+OUT_FILE = os.path.join(_DIAG_DATA_DIR, "voice-diagnose.txt")
 
 _output_lines: List[str] = []
 
@@ -96,7 +101,9 @@ def run_diagnostics(no_gui: Optional[bool] = None, output_file: Optional[str] = 
 
     # 4. Saved FlowBar position
     line("Saved FlowBar position")
-    pos_file = os.path.join(BASE, "flowbar_pos.txt")
+    pos_file = os.path.join(_DIAG_DATA_DIR, "flowbar_pos.txt")
+    if not os.path.isfile(pos_file):
+        pos_file = os.path.join(BASE, "flowbar_pos.txt")
     if os.path.isfile(pos_file):
         try:
             with open(pos_file, encoding="utf-8", errors="replace") as pf:

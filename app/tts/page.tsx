@@ -286,10 +286,12 @@ export default function TTSPage() {
       } catch {}
 
       const mergedMap = new Map<string, ClonedVoice>();
+      let serverResponded = false;
 
       try {
         const resProfiles = await fetch("/api/voice-profiles");
         if (resProfiles.ok) {
+          serverResponded = true;
           const data = await resProfiles.json();
           const profiles: ClonedVoice[] = data?.profiles || [];
           for (const item of profiles) {
@@ -301,6 +303,7 @@ export default function TTSPage() {
       try {
         const res = await fetch("/api/tts/clone");
         if (res.ok) {
+          serverResponded = true;
           const serverList: ClonedVoice[] = await res.json();
           if (Array.isArray(serverList)) {
             for (const item of serverList) {
@@ -310,9 +313,12 @@ export default function TTSPage() {
         }
       } catch {}
 
-      for (const item of localList) {
-        if (item && item.id && !mergedMap.has(item.id)) {
-          mergedMap.set(item.id, item);
+      // Only fall back to cached localStorage profiles when backend is offline/unreachable
+      if (!serverResponded) {
+        for (const item of localList) {
+          if (item && item.id && !mergedMap.has(item.id)) {
+            mergedMap.set(item.id, item);
+          }
         }
       }
 
@@ -566,7 +572,7 @@ export default function TTSPage() {
       setSelectedVoiceId(clonedProfile.id);
       setActiveTab("standard");
       setCloneName("Миний хоолой");
-      setConsentGiven(false);
+      setConsentGiven(true);
       setRefTranscript("");
       setSampleBlob(null);
       setSampleAudioUrl(null);

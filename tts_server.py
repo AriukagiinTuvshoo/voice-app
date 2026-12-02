@@ -110,8 +110,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import Response, FileResponse
 from pydantic import BaseModel, Field
 import numpy as np
-from scipy import signal as sp_signal
-from scipy.io import wavfile
+from dsp_compat import sp_signal, wavfile
 
 import secrets
 from voice_core import (
@@ -196,11 +195,21 @@ def get_app_version() -> str:
             pass
     return CORE_VERSION
 
+from contextlib import asynccontextmanager
+
 APP_VERSION = get_app_version()
+
+
+@asynccontextmanager
+async def _app_lifespan(_app: FastAPI):
+    on_startup()
+    yield
+
 
 app = FastAPI(
     title="VOICE & VoiceStudio AI Engine (TTS, STT, Voice Cloning & Duudlaga Flow)",
     version=APP_VERSION,
+    lifespan=_app_lifespan,
 )
 
 SERVER_PORT = int(os.environ.get("VOICE_PORT", "8000"))
@@ -3231,7 +3240,6 @@ def _open_browser_window(force: bool = False) -> None:
         pass
 
 
-@app.on_event("startup")
 def on_startup():
     global _bg_started
     if not _bg_started and os.name == "nt":
@@ -3343,7 +3351,7 @@ def _safe_clone_wav_path(voice_id: str) -> str:
 @app.get("/clones/{voice_id}/sample")
 def get_clone_sample(voice_id: str):
     wav_path = _safe_clone_wav_path(voice_id)
-    if not os.path.exists(wav_path):
+    if not os.path.exists(wav_path) and voice_id in CLONED_VOICES_DB and len(CLONED_VOICES_DB) == 1:
         try:
             for fn in os.listdir(CLONES_DIR):
                 if fn.endswith(".wav"):
@@ -3818,7 +3826,7 @@ def api_get_voice_profile_audio(profile_id: str):
     """Stream reference audio of a voice profile."""
     safe_id = sanitize_profile_id(profile_id)
     wav_path = os.path.join(CLONES_DIR, f"{safe_id}.wav")
-    if not os.path.isfile(wav_path):
+    if not os.path.isfile(wav_path) and safe_id in CLONED_VOICES_DB and len(CLONED_VOICES_DB) == 1:
         try:
             for fn in os.listdir(CLONES_DIR):
                 if fn.endswith(".wav"):
@@ -3833,12 +3841,19 @@ def api_get_voice_profile_audio(profile_id: str):
 
 @app.delete("/api/voice-profiles/{profile_id}")
 def api_delete_voice_profile(profile_id: str):
-    """Delete a local voice profile and its audio file permanently."""
+    """Delete a local voice profile and its audio file permanently across both DB stores."""
     safe_id = sanitize_profile_id(profile_id)
-    deleted = delete_voice_profile(safe_id)
-    if safe_id in CLONED_VOICES_DB:
-        del CLONED_VOICES_DB[safe_id]
-    if not deleted:
+    deleted_db = delete_voice_profile(safe_id)
+    deleted_mem = CLONED_VOICES_DB.pop(safe_id, None) is not None
+    if deleted_mem:
+        save_cloned_voices_db(CLONED_VOICES_DB)
+    wav_path = os.path.join(CLONES_DIR, f"{safe_id}.wav")
+    if os.path.isfile(wav_path):
+        try:
+            os.remove(wav_path)
+        except Exception:
+            pass
+    if not (deleted_db or deleted_mem):
         raise HTTPException(status_code=404, detail="Дуу хоолойн профайл олдсонгүй.")
     return {"status": "ok", "deleted": safe_id}
 
@@ -4145,8 +4160,7 @@ class SettingsUpdateModel(BaseModel):
     allow_cloud_stt: Optional[bool] = None
     opt_in_spellcheck_mn: Optional[bool] = None
 
-    class Config:
-        extra = "ignore"
+    model_config = {"extra": "ignore"}
 
 
 @app.get("/api/session")
@@ -4158,6 +4172,11 @@ def api_get_session(request: Request):
 @app.get("/api/settings")
 def api_get_settings():
     cfg = load_server_settings()
+    if os.name == "nt":
+        try:
+            cfg["start_with_windows"] = bool(is_autostart_enabled())
+        except Exception:
+            pass
     cfg["whisper_cpp_available"] = bool(find_whisper_cpp_binary())
     cfg["whisper_cpp_models"] = {
         k: bool(find_local_ggml_model(k)) for k in WHISPER_MODELS_INFO.keys()
@@ -4175,6 +4194,11 @@ def api_get_settings():
 def api_save_settings(req: Union[SettingsUpdateModel, dict]):
     data_dict = (req.model_dump(exclude_unset=True) if hasattr(req, "model_dump") else req.dict(exclude_unset=True)) if isinstance(req, SettingsUpdateModel) else req
     saved = save_server_settings(data_dict)
+    if os.name == "nt" and isinstance(data_dict, dict) and "start_with_windows" in data_dict:
+        try:
+            set_autostart_enabled(bool(saved.get("start_with_windows", False)))
+        except Exception as auto_err:
+            logger.warning("Autostart registry sync warning: %s", auto_err)
     global SERVER_SETTINGS
     SERVER_SETTINGS = saved
     res = dict(saved)
@@ -4621,8 +4645,11 @@ def api_flowbar_post(req: dict = None):
     if not req:
         return get_flowbar_status()
     if "insertText" in req and req["insertText"]:
-        insert_text_to_active_window(req["insertText"])
-        return {"status": "ok", "inserted": req["insertText"]}
+        txt_to_insert = str(req["insertText"])
+        if len(txt_to_insert) > MAX_INSERT_CHARS:
+            raise HTTPException(status_code=413, detail="Text too long")
+        ok = insert_text_to_active_window(txt_to_insert)
+        return {"status": "ok", "inserted_ok": bool(ok), "inserted": txt_to_insert}
     act = req.get("action", "")
     lang = req.get("language")
     return flowbar_action(FlowBarActionRequest(action=act, language=lang))

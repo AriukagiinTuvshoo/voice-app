@@ -47,6 +47,7 @@ Source: "..\tools\*"; DestDir: "{app}\tools"; Flags: ignoreversion recursesubdir
 ; Standalone embedded Python runtime (optional)
 Source: "..\runtime\*"; DestDir: "{app}\runtime"; Flags: ignoreversion recursesubdirs createallsubdirs skipifsourcedoesntexist
 ; Application Core & Modules
+Source: "..\dsp_compat.py"; DestDir: "{app}"; Flags: ignoreversion
 Source: "..\tts_server.py"; DestDir: "{app}"; Flags: ignoreversion
 Source: "..\voice_core.py"; DestDir: "{app}"; Flags: ignoreversion
 Source: "..\voice_dsp.py"; DestDir: "{app}"; Flags: ignoreversion

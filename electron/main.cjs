@@ -1,4 +1,5 @@
 const { app, BrowserWindow, globalShortcut, Tray, Menu, ipcMain, clipboard, screen } = require("electron");
+const fs = require("fs");
 const path = require("path");
 const http = require("http");
 
@@ -49,7 +50,7 @@ function createMainWindow() {
     },
   });
 
-  const url = process.env.VOICE_URL || "http://localhost:3000";
+  const url = process.env.VOICE_URL || "http://127.0.0.1:8000/dashboard";
   mainWindow.loadURL(url);
 
   mainWindow.on("close", (e) => {
@@ -88,13 +89,14 @@ function createFlowBarWindow() {
     },
   });
 
-  const flowBarUrl = (process.env.VOICE_URL || "http://localhost:3000") + "/flowbar";
+  const flowBarUrl = (process.env.VOICE_URL || "http://127.0.0.1:8000") + "/flowbar";
   flowBarWindow.loadURL(flowBarUrl);
   flowBarWindow.setVisibleOnAllWorkspaces(true, { visibleOnFullScreen: true });
 }
 
 function createTray() {
-  const iconPath = path.join(__dirname, "..", "public", "icon.svg");
+  const icoPath = path.join(__dirname, "..", "public", "voice.ico");
+  const iconPath = fs.existsSync(icoPath) ? icoPath : path.join(__dirname, "..", "public", "icon.svg");
   try {
     tray = new Tray(iconPath);
   } catch {
@@ -163,18 +165,30 @@ ipcMain.on("insert-transcribed-text", (event, text) => {
   if (!text || !text.trim()) return;
   clipboard.writeText(text);
 
-  // Forward to tts_server.py Win32 SendInput(KEYEVENTF_UNICODE) endpoint
+  // Forward to tts_server.py Win32 SendInput(KEYEVENTF_UNICODE) endpoint with local session token
+  let sessionToken = "";
+  try {
+    const appData = process.env.APPDATA || "";
+    const sessFile = path.join(appData, "VOICE", "session.json");
+    if (appData && fs.existsSync(sessFile)) {
+      sessionToken = JSON.parse(fs.readFileSync(sessFile, "utf-8")).token || "";
+    }
+  } catch {}
   const payload = Buffer.from(JSON.stringify({ text }), "utf-8");
+  const headers = {
+    "Content-Type": "application/json",
+    "Content-Length": payload.length,
+  };
+  if (sessionToken) {
+    headers["X-Session-Token"] = sessionToken;
+  }
   const req = http.request(
     {
       hostname: "127.0.0.1",
       port: 8000,
       path: "/insert-text",
       method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-        "Content-Length": payload.length,
-      },
+      headers,
     },
     () => {}
   );

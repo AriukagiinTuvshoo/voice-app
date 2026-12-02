@@ -15,8 +15,7 @@ import tempfile
 from typing import Any, Dict, List, Optional, Tuple
 
 import numpy as np
-from scipy import signal as sp_signal
-from scipy.io import wavfile
+from dsp_compat import sp_signal, wavfile
 
 try:
     import miniaudio

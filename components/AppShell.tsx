@@ -638,6 +638,7 @@ export function Workspace() {
   const [showStyleMenu, setShowStyleMenu] = useState(false);
   const [formattingNumbers, setFormattingNumbers] = useState(false);
   const [formattedSuccess, setFormattedSuccess] = useState(false);
+  const [insertSuccess, setInsertSuccess] = useState(false);
   const [rewrittenResult, setRewrittenResult] = useState<{
     style: string;
     rewritten: string;
@@ -1375,19 +1376,29 @@ export function Workspace() {
         <footer>
           <button
             className="btn-primary"
-            onClick={() => {
+            onClick={async () => {
               if (!rawText) return;
-              fetch("/api/flowbar", {
-                method: "POST",
-                headers: { "Content-Type": "application/json" },
-                body: JSON.stringify({ insertText: rawText }),
-              }).catch(() => {});
+              try {
+                const r = await fetch("/api/flowbar", {
+                  method: "POST",
+                  headers: { "Content-Type": "application/json" },
+                  body: JSON.stringify({ insertText: rawText }),
+                });
+                if (r.ok) {
+                  setInsertSuccess(true);
+                  setTimeout(() => setInsertSuccess(false), 2200);
+                } else {
+                  setErrorMessage("Цонх руу бичихэд алдаа гарлаа.");
+                }
+              } catch {
+                setErrorMessage("Сервертэй холбогдож чадсангүй.");
+              }
             }}
             disabled={!rawText}
             title="Сүүлд ажиллаж байсан Word, Facebook, Chrome, Antigravity цонх руу шууд бичих"
           >
             <FlowBarIcon width={15} height={15} />
-            <span>Цонх руу шууд бичих</span>
+            <span>{insertSuccess ? "✓ Цонх руу бичигдлээ!" : "Цонх руу шууд бичих"}</span>
           </button>
           <button
             className="btn-secondary"
@@ -1646,6 +1657,10 @@ export function SettingsPanel() {
   const [newReplacement, setNewReplacement] = useState("");
   const [isTestingMic, setIsTestingMic] = useState(false);
   const [micVolume, setMicVolume] = useState(0);
+  const [micTestError, setMicTestError] = useState("");
+  const [historyClearedMsg, setHistoryClearedMsg] = useState("");
+  const [checkingUpdate, setCheckingUpdate] = useState(false);
+  const [updateStatusMsg, setUpdateStatusMsg] = useState("");
   const micStreamRef = useRef<MediaStream | null>(null);
   const audioCtxRef = useRef<AudioContext | null>(null);
   const animFrameRef = useRef<number | null>(null);
@@ -1706,7 +1721,7 @@ export function SettingsPanel() {
       };
       checkVolume();
     } catch {
-      alert("Микрофонд холбогдож чадсангүй. Төхөөрөмж зөв сонгогдсон эсэх эсвэл зөвшөөрлийг шалгана уу.");
+      setMicTestError("Микрофонд холбогдож чадсангүй. Төхөөрөмжийн зөвшөөрлийг шалгана уу.");
       stopMicTest();
     }
   };
@@ -2231,6 +2246,9 @@ export function SettingsPanel() {
               <span>{isTestingMic ? (micVolume > 8 ? "🟢 Дуу мэдрэгдэж байна" : "⚪ Чимээгүй...") : "Шалгах товч дээр дарна уу"}</span>
               <span>{micVolume}%</span>
             </div>
+            {micTestError && (
+              <div style={{ marginTop: "6px", fontSize: "11px", color: "#f87171" }}>{micTestError}</div>
+            )}
           </div>
         </div>
 
@@ -2480,7 +2498,7 @@ export function SettingsPanel() {
 
         <Toggle
           k="saveTranscripts"
-          label="Save transcripts"
+          label="Ярианы түүхийг автоматаар хадгалах"
           description="Бүх хөрвүүлсэн текстийг Түүх (History) хэсэгт хадгалах."
         />
         <Toggle
@@ -2494,13 +2512,40 @@ export function SettingsPanel() {
           description="Орон нутгийн Whisper загвар таниагүй үед Google/Chimege үүлэн танилтыг нөөцөөр ашиглах зөвшөөрөл."
         />
 
-        <div style={{ display: "flex", gap: "10px", marginTop: "16px", flexWrap: "wrap" }}>
+        <div style={{ display: "flex", gap: "10px", marginTop: "16px", flexWrap: "wrap", alignItems: "center" }}>
+          <button
+            type="button"
+            className="btn-secondary"
+            disabled={checkingUpdate}
+            onClick={async () => {
+              setCheckingUpdate(true);
+              setUpdateStatusMsg("");
+              try {
+                const res = await fetch("/api/update/check");
+                const d = await res.json();
+                if (d?.has_update) {
+                  setUpdateStatusMsg(`✨ Шинэ хувилбар гарсан байна: v${d.latest_version} (Одоогийн: v${d.current_version})`);
+                } else {
+                  setUpdateStatusMsg(`✓ Хамгийн сүүлийн хувилбар ажиллаж байна (v${d?.current_version || "1.4.3"})`);
+                }
+              } catch {
+                setUpdateStatusMsg("Шинэчлэл шалгахад интернет эсвэл серверийн алдаа гарлаа.");
+              } finally {
+                setCheckingUpdate(false);
+              }
+            }}
+            style={{ fontSize: "12px", padding: "8px 14px" }}
+          >
+            <span>{checkingUpdate ? "Шалгаж байна..." : "🔄 Шинэ хувилбар шалгах"}</span>
+          </button>
+
           <button
             className="btn-danger"
             onClick={() => {
               if (confirm("Бүх хадгалсан түүхийг устгахдаа итгэлтэй байна уу?")) {
                 HistoryStore.clear();
-                alert("Түүх амжилттай цэвэрлэгдлээ.");
+                setHistoryClearedMsg("✓ Түүх амжилттай цэвэрлэгдлээ.");
+                setTimeout(() => setHistoryClearedMsg(""), 3000);
               }
             }}
           >
@@ -2517,6 +2562,22 @@ export function SettingsPanel() {
             <span>🛑 VOICE-оос бүрэн гарах</span>
           </button>
         </div>
+
+        {(updateStatusMsg || historyClearedMsg) && (
+          <div
+            style={{
+              marginTop: "10px",
+              padding: "8px 12px",
+              borderRadius: "8px",
+              fontSize: "12px",
+              background: "rgba(99, 102, 241, 0.12)",
+              border: "1px solid rgba(99, 102, 241, 0.28)",
+              color: "#c7d2fe",
+            }}
+          >
+            {updateStatusMsg || historyClearedMsg}
+          </div>
+        )}
 
 
       </section>

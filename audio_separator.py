@@ -12,17 +12,38 @@ from __future__ import annotations
 import io
 import os
 import shutil
+import time
 import uuid
 from typing import Dict, Tuple
 
 import numpy as np
-import scipy.ndimage as ndimage
-import scipy.signal as sps
+from dsp_compat import ndimage, sp_signal as sps
 import soundfile as sf
 
+import voice_core
 
-STEMS_DIR = os.path.join(os.path.dirname(__file__), "stems")
+STEMS_DIR = os.path.join(voice_core.get_user_data_dir(), "stems")
 os.makedirs(STEMS_DIR, exist_ok=True)
+
+
+def prune_stale_stems(max_age_seconds: int = 7200) -> int:
+    """Remove separated stem or temp video folders older than max_age_seconds."""
+    removed = 0
+    if not os.path.isdir(STEMS_DIR):
+        return 0
+    now = time.time()
+    try:
+        for entry in os.listdir(STEMS_DIR):
+            if not (entry.startswith("sep_") or entry.startswith("video_")):
+                continue
+            full_p = os.path.join(STEMS_DIR, entry)
+            if os.path.isdir(full_p):
+                if now - os.path.getmtime(full_p) > max_age_seconds:
+                    shutil.rmtree(full_p, ignore_errors=True)
+                    removed += 1
+    except Exception:
+        pass
+    return removed
 
 
 def _read_audio_any_format(audio_path_or_bytes: str | bytes) -> Tuple[np.ndarray, int]:
@@ -51,7 +72,7 @@ def _read_audio_any_format(audio_path_or_bytes: str | bytes) -> Tuple[np.ndarray
                 in_path = audio_path_or_bytes
             subprocess.run(
                 [ffmpeg_bin, "-y", "-i", in_path, "-vn", "-ac", "2", "-ar", "44100", "-c:a", "pcm_s16le", out_tmp],
-                stdout=subprocess.DEVLPULL if hasattr(subprocess, "DEVLPULL") else subprocess.DEVNULL,
+                stdout=subprocess.DEVNULL,
                 stderr=subprocess.DEVNULL,
                 timeout=600,
                 check=True,
@@ -211,6 +232,7 @@ def process_separation_job(
     Run separation on uploaded audio and save to stems directory.
     Returns dictionary with job metadata and stem URLs.
     """
+    prune_stale_stems(max_age_seconds=7200)
     job_id = f"sep_{uuid.uuid4().hex[:8]}"
     job_dir = os.path.join(STEMS_DIR, job_id)
     os.makedirs(job_dir, exist_ok=True)
