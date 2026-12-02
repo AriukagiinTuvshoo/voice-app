@@ -14,7 +14,7 @@
     "tts:server": "python tts_server.py"
   },
   "dependencies": {
-    "next": "15.5.6",
+    "next": "15.5.29",
     "react": "19.1.0",
     "react-dom": "19.1.0"
   },
@@ -22,9 +22,12 @@
     "@types/node": "22.10.7",
     "@types/react": "19.0.3",
     "@types/react-dom": "19.0.2",
-    "electron": "^40.8.0",
-    "eslint": "9.17.0",
-    "eslint-config-next": "15.5.6",
+    "electron": "^45.5.0",
+    "eslint": "9.39.5",
+    "eslint-config-next": "15.5.29",
     "typescript": "5.7.3"
+  },
+  "overrides": {
+    "postcss": "8.5.34"
   }
 }

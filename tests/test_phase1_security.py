@@ -1,4 +1,5 @@
 import os
+import sys
 import unittest
 import base64
 from fastapi.testclient import TestClient
@@ -21,6 +22,7 @@ class TestPhase1SecurityAndPrivacy(unittest.TestCase):
             "opt_in_spellcheck_mn": False,
         })
 
+    @unittest.skipUnless(sys.platform == "win32", "Windows DPAPI is only available on Windows")
     def test_dpapi_encryption_and_decryption(self):
         """Test Windows DPAPI encryption, decryption, and masking."""
         secret = "secret_chimege_api_token_12345"
