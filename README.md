@@ -13,7 +13,7 @@
   <img src="https://img.shields.io/badge/Platform-Windows%2010%20%7C%2011%20(64--bit)-blue?style=for-the-badge&logo=windows" alt="Platform Windows" />
   <img src="https://img.shields.io/badge/Python-3.10%2B-brightgreen?style=for-the-badge&logo=python" alt="Python 3.10+" />
   <img src="https://img.shields.io/badge/Node.js-Not%20Required-blueviolet?style=for-the-badge" alt="No Node Needed" />
-  <img src="https://img.shields.io/badge/API-Free%20%7C%20No%20Key-success?style=for-the-badge" alt="Free No Key" />
+  <img src="https://img.shields.io/badge/STT-Local%20%2B%20Online-0f766e?style=for-the-badge" alt="Local and online speech recognition" />
   <img src="https://img.shields.io/badge/License-MIT-orange?style=for-the-badge" alt="License MIT" />
 </p>
 
@@ -41,6 +41,17 @@
 
 ---
 
+## 🔐 Яриа таних үед аудио хаашаа дамжих вэ?
+
+Яриа таних горимоос хамаарч аудио локал төхөөрөмж дээр эсвэл гаднын үйлчилгээ рүү боловсруулагдана.
+
+- **Whisper (локал):** Whisper загвар төхөөрөмжид татагдсаны дараа бичлэгийг локал боловсруулж, энэ горимд STT-д аудио үйлчилгээ үзүүлэгч рүү илгээхгүй. Загварыг анх татахад интернет шаардлагатай.
+- **Google/Chimege (онлайн):** Онлайн STT сонгосон эсвэл Chimege токен тохируулсан үед аудио Google Speech эсвэл Chimege API руу дамжина. Нууцлал, хүртээмж, ашиглалтын нөхцөл тухайн үйлчилгээ үзүүлэгчээс хамаарна.
+- “Free | No Key” гэсэн өмнөх badge нь үйлчилгээний үнэ, хязгаар, нууцлалын талаар баталгаа мэт ойлгогдохоор байсан тул хасав. Гаднын API төлбөргүй, үргэлж ажиллана гэж энд амлахгүй.
+
+Нууц, эмзэг ярианд Whisper (локал) горимыг сонгож, загварыг өмнө татсан, локал горим идэвхтэй байгааг шалгана. Гаднын үйлчилгээ рүү илгээхээс өмнө үйлчилгээ үзүүлэгчийн нөхцөлийг уншина уу.
+
+---
 ## 🎙️ 2. Хэрхэн ашиглах вэ? (Word, OneNote, Notepad, Chrome дээр шууд бичих)
 
 VOICE-ийн гол давуу тал нь **курсор байгаа газарт яриаг үг алдагдалгүй, фонт эвдэхгүй шууд шивэх** явдал юм.
