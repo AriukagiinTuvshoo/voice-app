@@ -276,17 +276,43 @@ def normalize_postpositions(text: str) -> str:
     return s
 
 
+_SPOKEN_KHALKHA_RESTORATIONS: List[Tuple[str, str]] = [
+    (r"\bсайн\s+байнуу\b", "сайн байна уу"),
+    (r"\bбайнуу\b", "байна уу"),
+    (r"\bбаярлаа\b", "баярлалаа"),
+    (r"\bтиймээ\b", "тийм ээ"),
+    (r"\bүгүйээ\b", "үгүй ээ"),
+    (r"\bболноо\b", "болно оо"),
+    (r"\bтэгээл\b", "тэгээд л"),
+    (r"\bбайгаамуу\b", "байгаа юм уу"),
+    (r"\bмэдкү\b", "мэдэхгүй"),
+    (r"\bболку\b", "болохгүй"),
+]
+
+
+def restore_spoken_khalkha_contractions(text: str) -> str:
+    """Restore common fast spoken Khalkha contractions into clean written Mongolian."""
+    if not text or not isinstance(text, str):
+        return ""
+    out = text
+    for pat, repl in _SPOKEN_KHALKHA_RESTORATIONS:
+        out = re.sub(pat, repl, out, flags=re.IGNORECASE)
+    return out
+
+
 def apply_mongolian_grammar(text: str) -> str:
     """
     Comprehensive Mongolian grammar pipeline:
-    1. Postposition normalization (separate 'дээр', 'дагуу', 'тухай', 'болон', 'юм уу', 'болно уу')
-    2. Suffix attachment with vowel harmony (e.g. 'Улаанбаатар т' -> 'Улаанбаатарт')
+    1. Restore fast spoken Khalkha contractions ('сайн байнуу' -> 'сайн байна уу')
+    2. Postposition normalization (separate 'дээр', 'дагуу', 'тухай', 'болон', 'юм уу', 'болно уу')
+    3. Suffix attachment with vowel harmony (e.g. 'Улаанбаатар т' -> 'Улаанбаатарт')
     """
     if not text or not isinstance(text, str):
         return ""
 
     s = normalize_postpositions(text)
     s = attach_separated_suffixes(s)
+    s = restore_spoken_khalkha_contractions(s)
     return s
 
 

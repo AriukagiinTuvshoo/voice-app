@@ -653,6 +653,8 @@ from voice_dsp import (
     apply_voice_clone_timbre,
     apply_persona_formant_warp,
     prepare_tts_text_for_voice,
+    split_prosodic_phrases,
+    stitch_prosodic_segments,
     synthesize_offline_fallback,
 )
 
@@ -1552,7 +1554,7 @@ def transcribe_wav_bytes(raw_bytes: bytes, language: str = "mn") -> tuple[str, s
                 if m_err or e_err or j_err: net_err_found = True
 
                 has_jp = bool(ja_txt and re.search(r"[぀-ヿ一-龯]", ja_txt))
-                has_en_words = bool(en_txt and re.search(r"(?i)(hello|my|name|is|thank|you|very|much|nice|to|meet|how|are|good|morning|night|day|what|where|when|why|who|please|help|welcome|google|chrome|chatgpt|voice|world|test)", en_txt))
+                has_en_words = bool(en_txt and re.search(r"(?i)\b(hello|my|name|is|thank|you|very|much|nice|to|meet|how|are|good|morning|night|day|what|where|when|why|who|please|help|welcome|google|chrome|chatgpt|voice|world|test)\b", en_txt))
                 has_mn_words = bool(mn_txt and re.search(r"(?i)[а-яөүё]", mn_txt))
 
                 # Priority scoring
@@ -3526,38 +3528,72 @@ async def tts(req: TTSRequest):
         pitch_str = f"{pitch_hz:+d}Hz"
         voice_gender = "male" if "bataa" in base_voice.lower() else "female"
 
-    synth_text = prepare_tts_text_for_voice(text, base_voice)
-    clean_text = re.sub(r"<[^>]+>", "", synth_text)
-    clean_text = re.sub(r"\s+", " ", clean_text).strip()
+    raw_text_clean = re.sub(r"<[^>]+>", "", text).strip()
+    phrases = split_prosodic_phrases(raw_text_clean) if base_voice.startswith("mn-MN") else []
+    synth_text = prepare_tts_text_for_voice(raw_text_clean, base_voice)
+    clean_text = re.sub(r"\s+", " ", synth_text).strip()
     if not clean_text:
         clean_text = synth_text.strip() or "Текст хоосон байна."
 
     actual_pitch = pitch_str
     if clean_text.endswith("?") and "+0Hz" in pitch_str:
-        actual_pitch = "+8Hz"
+        actual_pitch = "+5Hz"
 
     cfg = load_server_settings()
     offline_mode = bool(cfg.get("offline_only", False)) or not HAS_EDGE_TTS
 
     raw_mp3 = bytearray()
+    prosodic_samples: Optional[np.ndarray] = None
     used_offline_fallback = False
 
     if not offline_mode:
         try:
-            communicate = edge_tts.Communicate(
-                text=clean_text,
-                voice=base_voice,
-                rate=rate_str,
-                pitch=actual_pitch,
-            )
-            async for chunk in communicate.stream():
-                if chunk["type"] == "audio":
-                    raw_mp3.extend(chunk["data"])
+            # Multi-sentence Mongolian prosodic synthesis: natural intonation curves + studio micro-breath pauses
+            if len(phrases) >= 2 and len(phrases) <= 18:
+                sem = asyncio.Semaphore(3)
+
+                async def _synth_phrase(p_item: dict) -> tuple[np.ndarray, float, bool]:
+                    p_txt = prepare_tts_text_for_voice(p_item["text"], base_voice)
+                    if not p_txt:
+                        return np.zeros(0, dtype=np.float32), 0.0, False
+                    p_pitch_hz = int(np.clip(pitch_hz + int(p_item.get("pitch_delta_hz", 0)), -55, 55))
+                    p_rate_pct = int(np.clip(rate_percent + int(p_item.get("rate_delta_pct", 0)), -45, 60))
+                    p_mp3 = bytearray()
+                    async with sem:
+                        comm = edge_tts.Communicate(
+                            text=p_txt,
+                            voice=base_voice,
+                            rate=f"{p_rate_pct:+d}%",
+                            pitch=f"{p_pitch_hz:+d}Hz",
+                        )
+                        async for ch in comm.stream():
+                            if ch["type"] == "audio":
+                                p_mp3.extend(ch["data"])
+                    if not p_mp3:
+                        return np.zeros(0, dtype=np.float32), 0.0, False
+                    seg_pcm = decode_audio_bytes(bytes(p_mp3), TARGET_SR)
+                    return seg_pcm, float(p_item.get("pause_after_ms", 260.0)), bool(p_item.get("breath_after", False))
+
+                seg_results = await asyncio.gather(*(_synth_phrase(p) for p in phrases))
+                valid_segs = [sr_item for sr_item in seg_results if sr_item[0].size > 0]
+                if valid_segs:
+                    prosodic_samples = stitch_prosodic_segments(valid_segs, TARGET_SR)
+
+            if prosodic_samples is None:
+                communicate = edge_tts.Communicate(
+                    text=clean_text,
+                    voice=base_voice,
+                    rate=rate_str,
+                    pitch=actual_pitch,
+                )
+                async for chunk in communicate.stream():
+                    if chunk["type"] == "audio":
+                        raw_mp3.extend(chunk["data"])
         except Exception as edge_err:
             logger.warning(f"[TTS] Edge-TTS unreachable, switching to local offline synthesis: {edge_err}")
             used_offline_fallback = True
 
-    if not raw_mp3:
+    if prosodic_samples is None and not raw_mp3:
         used_offline_fallback = True
 
     try:
@@ -3569,6 +3605,8 @@ async def tts(req: TTSRequest):
                 pitch_hz=pitch_hz,
                 target_sr=TARGET_SR,
             )
+        elif prosodic_samples is not None:
+            samples = prosodic_samples
         else:
             samples = decode_audio_bytes(bytes(raw_mp3), TARGET_SR)
 

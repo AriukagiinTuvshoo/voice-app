@@ -863,23 +863,62 @@ _ENG_TO_MN_TTS_MAP: List[Tuple[str, str]] = [
     (r"\bInstagram\b", "Инстаграм"),
     (r"\bTelegram\b", "Телеграм"),
     (r"\bYouTube\b", "Юүтүб"),
+    (r"\bTikTok\b", "Тик Ток"),
+    (r"\bWhatsApp\b", "Ватсап"),
+    (r"\bSpotify\b", "Спотифай"),
+    (r"\bNetflix\b", "Нетфликс"),
+    (r"\bZoom\b", "Зүүм"),
     (r"\bMicrosoft\s+Word\b", "Майкрософт Ворд"),
     (r"\bWord\b", "Ворд"),
     (r"\bExcel\b", "Эксел"),
     (r"\bGoogle\s+Chrome\b", "Гүүгл Хром"),
+    (r"\bGoogle\b", "Гүүгл"),
     (r"\bChrome\b", "Хром"),
+    (r"\bWindows\b", "Виндоус"),
+    (r"\bAndroid\b", "Андройд"),
+    (r"\biPhone\b", "Айфон"),
+    (r"\bMacBook\b", "Макбүүк"),
+    (r"\bWi-?Fi\b", "Вай Фай"),
+    (r"\bBluetooth\b", "Блүүтүүт"),
+    (r"\bQPay\b", "Кю Пэй"),
+    (r"\bSocialPay\b", "Сошиал Пэй"),
+    (r"\beBarimt\b", "И Баримт"),
+    (r"\beMongolia\b", "И Монголиа"),
     (r"\bPython\b", "Пайтон"),
     (r"\bNext\.js\b", "Некст жи эс"),
     (r"\bReact\b", "Реакт"),
     (r"\bTypeScript\b", "Тайпскрипт"),
     (r"\bJavaScript\b", "Жаваскрипт"),
     (r"\bChatGPT\b", "Чат жи пи ти"),
+    (r"\bOpenAI\b", "Өүпэн Эй Ай"),
     (r"\bGemini\b", "Жемини"),
     (r"\bClaude\b", "Клод"),
+    (r"\bWhisper\b", "Виспер"),
+    (r"\bVoiceStudio\b", "Войс Студио"),
+    (r"\bVOICE\b", "Войс"),
     (r"\bAI\b", "Эй Ай"),
     (r"\bAPI\b", "Эй Пи Ай"),
     (r"\bTTS\b", "Ти Ти Эс"),
     (r"\bSTT\b", "Эс Ти Ти"),
+    (r"\bQR\b", "Кю Ар"),
+    (r"\bGPS\b", "Жи Пи Эс"),
+    (r"\bPDF\b", "Пи Ди Эф"),
+    (r"\bUSB\b", "Юү Эс Би"),
+    (r"\bCEO\b", "Си И О"),
+    (r"\bVIP\b", "Ви Ай Пи"),
+    (r"\bSMS\b", "Эс Эм Эс"),
+    (r"\bATM\b", "Эй Ти Эм"),
+    (r"\bGPU\b", "Жи Пи Юү"),
+    (r"\bCPU\b", "Си Пи Юү"),
+    (r"\bRAM\b", "Рам"),
+    (r"\bGB\b", "гигабайт"),
+    (r"\bMB\b", "мегабайт"),
+    (r"\bKB\b", "килобайт"),
+    (r"\bkHz\b", "килогерц"),
+    (r"\bHz\b", "герц"),
+    (r"\bMP3\b", "Эм Пи гурав"),
+    (r"\bMP4\b", "Эм Пи дөрөв"),
+    (r"\bWAV\b", "Вав"),
 ]
 
 _MN_ACRONYM_AND_SYMBOL_TTS_MAP: List[Tuple[str, str]] = [
@@ -898,7 +937,7 @@ _MN_ACRONYM_AND_SYMBOL_TTS_MAP: List[Tuple[str, str]] = [
     (r"(?:°C|℃)", " хэм "),
     (r"\bкм/ц\b", "километр цаг"),
     (r"\bм/с\b", "метр секунд"),
-    (r"№\s*(\d+)", r"\1 дүгээр"),
+    (r"№\s*(\d+)", r"\1-р"),
     (r"\bУБ-ын\b", "Улаанбаатарын"),
     (r"\bУБ-т\b", "Улаанбаатарт"),
     (r"\bУБ-аас\b", "Улаанбаатараас"),
@@ -923,21 +962,282 @@ _MN_ACRONYM_AND_SYMBOL_TTS_MAP: List[Tuple[str, str]] = [
     (r"\bБНСУ\b", "Бүгд Найрамдах Солонгос Улс"),
 ]
 
+_MN_UNITS_STAND = ["", "нэг", "хоёр", "гурав", "дөрөв", "тав", "зургаа", "долоо", "найм", "ес"]
+_MN_UNITS_ATTR = ["", "нэг", "хоёр", "гурван", "дөрвөн", "таван", "зургаан", "долоон", "найман", "есөн"]
+_MN_TENS_STAND = ["", "арав", "хорь", "гуч", "дөч", "тавь", "жар", "дал", "ная", "ер"]
+_MN_TENS_ATTR = ["", "арван", "хорин", "гучин", "дөчин", "тавин", "жаран", "далан", "наян", "ерэн"]
+
+_MN_ATTR_FOLLOWERS = (
+    r"он|онд|оны|оноос|сар|сард|сарын|өдөр|өдрийн|цаг|цагт|цагийн|минут|минутын|секунд|"
+    r"хувь|хувийн|хувиар|хувьд|хувьтай|төгрөг|төгрөгийн|төгрөгөөр|доллар|евро|иен|"
+    r"хүн|хүний|жил|жилийн|настай|нас|хэм|градус|километр|метр|сантиметр|грамм|килограмм|"
+    r"литр|ширхэг|удаа|давхар|өрөө|хуудас|дугаар|анги|бүлэг|гигабайт|мегабайт|килобайт|герц|килогерц"
+)
+
+
+def mn_int_to_words(n: int, attributive: bool = False) -> str:
+    """Convert an integer into authentic spoken Khalkha Mongolian with fleeting -н rules."""
+    if n < 0:
+        return "хасах " + mn_int_to_words(-n, attributive=attributive)
+    if n == 0:
+        return "тэг"
+    if n >= 1_000_000_000_000:
+        return str(n)
+
+    def _under_1000(val: int, is_attr: bool) -> str:
+        parts: List[str] = []
+        h = val // 100
+        rem = val % 100
+        if h > 0:
+            if h == 1:
+                parts.append("зуун" if (rem > 0 or is_attr) else "зуу")
+            else:
+                parts.append(_MN_UNITS_ATTR[h])
+                parts.append("зуун" if (rem > 0 or is_attr) else "зуу")
+        if rem > 0:
+            t = rem // 10
+            u = rem % 10
+            if t > 0:
+                parts.append(_MN_TENS_ATTR[t] if (u > 0 or is_attr) else _MN_TENS_STAND[t])
+            if u > 0:
+                parts.append(_MN_UNITS_ATTR[u] if is_attr else _MN_UNITS_STAND[u])
+        return " ".join(parts)
+
+    parts_all: List[str] = []
+    billions = n // 1_000_000_000
+    rem = n % 1_000_000_000
+    millions = rem // 1_000_000
+    rem = rem % 1_000_000
+    thousands = rem // 1_000
+    ones = rem % 1_000
+
+    if billions > 0:
+        if billions > 1:
+            parts_all.append(_under_1000(billions, True))
+        parts_all.append("тэрбум")
+    if millions > 0:
+        if millions > 1:
+            parts_all.append(_under_1000(millions, True))
+        parts_all.append("сая")
+    if thousands > 0:
+        if thousands > 1:
+            parts_all.append(_under_1000(thousands, True))
+        parts_all.append("мянган" if (ones == 0 and attributive) else "мянга")
+    if ones > 0:
+        parts_all.append(_under_1000(ones, attributive))
+    return " ".join(p for p in parts_all if p)
+
+
+def mn_ordinal_to_words(n: int) -> str:
+    """Convert an integer ordinal (e.g. 1-р, 11-р) into spoken Khalkha Mongolian."""
+    if n <= 0:
+        return str(n)
+    base = mn_int_to_words(n, attributive=False)
+    front_vowels = set("эөүе")
+    back_vowels = set("аоуяёю")
+    last_v = ""
+    for ch in reversed(base):
+        if ch in front_vowels or ch in back_vowels:
+            last_v = ch
+            break
+    suffix = "дүгээр" if (last_v in front_vowels or not last_v) else "дугаар"
+    return base + suffix
+
 
 def prepare_tts_text_for_voice(text: str, base_voice: str) -> str:
-    """Adapt Mongolian symbols, numbers, acronyms, and English loanwords for natural neural TTS pronunciation."""
+    """Adapt Mongolian dates, times, phones, numbers (with fleeting-n), symbols, acronyms, and loanwords for natural neural TTS."""
     if not base_voice.startswith("mn-MN"):
         return text
     out = text
+    # Remove thousands commas inside numbers: 50,000 -> 50000
     out = re.sub(r"(?<=\d),(?=\d{3}\b)", "", out)
+
+    # 1. Expand dates: 2026-12-02(-нд) or 2026.12.02
+    def _repl_date(m: re.Match) -> str:
+        y, mo, d = int(m.group(1)), int(m.group(2)), int(m.group(3))
+        suf = m.group(4) or ""
+        if 1 <= mo <= 12 and 1 <= d <= 31:
+            day_w = mn_int_to_words(d, bool(suf))
+            if suf in ("-нд", "-д"):
+                return f"{mn_int_to_words(y, True)} оны {mn_ordinal_to_words(mo)} сарын {day_w} өдөр"
+            return f"{mn_int_to_words(y, True)} оны {mn_ordinal_to_words(mo)} сарын {day_w}"
+        return m.group(0)
+
+    out = re.sub(r"\b(19\d{2}|20\d{2})[-./](0?[1-9]|1[0-2])[-./](0?[1-9]|[12]\d|3[01])(-нд|-д|-ны)?\b", _repl_date, out)
+
+    # 2. Expand 8-digit Mongolian phone numbers: 9911-2233 or 88001234
+    def _repl_phone(m: re.Match) -> str:
+        digits = re.sub(r"\D", "", m.group(0))
+        if len(digits) == 8:
+            pairs = [mn_int_to_words(int(digits[i : i + 2]), False) for i in range(0, 8, 2)]
+            return ", ".join(pairs)
+        return m.group(0)
+
+    out = re.sub(r"\b(?:99|98|96|95|94|91|90|89|88|86|85|80|77|75|70)\d{2}[-\s]?\d{4}\b", _repl_phone, out)
+
+    # 3. Expand clock times: 14:30 цагт -> арван дөрвөн цаг гучин минутад
+    def _repl_time(m: re.Match) -> str:
+        hh, mm = int(m.group(1)), int(m.group(2))
+        tail = (m.group(3) or "").strip().lower()
+        if 0 <= hh <= 23 and 0 <= mm <= 59:
+            h_str = f"{mn_int_to_words(hh, True)} цаг"
+            if mm == 0:
+                return f"{h_str}т" if tail == "цагт" else h_str
+            m_str = f"{mn_int_to_words(mm, True)} минут"
+            return f"{h_str} {m_str}ад" if tail == "цагт" else f"{h_str} {m_str}"
+        return m.group(0)
+
+    out = re.sub(r"\b([01]?\d|2[0-3]):([0-5]\d)(?:\s+(цагт|цаг))?\b", _repl_time, out, flags=re.IGNORECASE)
+
+    # 4. Expand symbols, acronyms, and loanwords
     for pat, repl in _MN_ACRONYM_AND_SYMBOL_TTS_MAP:
         out = re.sub(pat, repl, out)
     for pat, repl in _ENG_TO_MN_TTS_MAP:
         out = re.sub(pat, repl, out, flags=re.IGNORECASE)
+
+    # 5. Expand ordinals: 11-р -> арван нэгдүгээр
+    out = re.sub(r"\b(\d{1,4})-(?:р|дүгээр|дугаар)\b", lambda m: mn_ordinal_to_words(int(m.group(1))), out)
+
+    # 6. Expand negative/decimal numbers: -12.5 -> хасах арван хоёр бүхэл тав (attributive before measure nouns!)
+    def _repl_dec(m: re.Match) -> str:
+        neg = "хасах " if m.group(1) == "-" else ""
+        whole = int(m.group(2))
+        frac = int(m.group(3))
+        follower = m.group(4)
+        is_attr = bool(follower)
+        base = f"{neg}{mn_int_to_words(whole, True)} бүхэл {mn_int_to_words(frac, is_attr)}"
+        return f"{base} {follower}" if follower else base
+
+    out = re.sub(rf"(-?)(\d+)\.(\d+)(?:\s+({_MN_ATTR_FOLLOWERS})\b)?", _repl_dec, out, flags=re.IGNORECASE)
+
+    # 7. Expand attributive numbers before Mongolian measure/time nouns (fleeting -н!)
+    out = re.sub(
+        rf"(-?)(\d{{1,12}})\s+({_MN_ATTR_FOLLOWERS})\b",
+        lambda m: f"{'хасах ' if m.group(1) == '-' else ''}{mn_int_to_words(int(m.group(2)), True)} {m.group(3)}",
+        out,
+        flags=re.IGNORECASE,
+    )
+
+    # 8. Expand remaining standalone integers
+    out = re.sub(
+        r"(?<!\w)(-?)(\d{1,12})(?!\w)",
+        lambda m: f"{'хасах ' if m.group(1) == '-' else ''}{mn_int_to_words(int(m.group(2)), False)}",
+        out,
+    )
+
     out = re.sub(r"\s+[—–-]\s+", ", ", out)
     out = re.sub(r"\.{3,}", ". ", out)
     out = re.sub(r"\s+", " ", out).strip()
     return out
+
+
+def split_prosodic_phrases(text: str) -> List[Dict[str, Any]]:
+    """Split text into natural Khalkha Mongolian prosodic phrases with intonation & pause cues."""
+    if not text or not text.strip():
+        return []
+    paragraphs = [p.strip() for p in re.split(r"\n\s*\n+", text.strip()) if p.strip()]
+    phrases: List[Dict[str, Any]] = []
+
+    for p_idx, para in enumerate(paragraphs):
+        raw_sents = re.split(r"(?<=[.!?。！？])\s+", para.replace("\n", " "))
+        sents = [s.strip() for s in raw_sents if s.strip()]
+        for s_idx, sent in enumerate(sents):
+            is_last_in_para = s_idx == len(sents) - 1
+            is_last_overall = is_last_in_para and (p_idx == len(paragraphs) - 1)
+            word_count = len(sent.split())
+            pitch_delta = 0
+            rate_delta = 0
+            pause_ms = 0.0
+            breath_after = False
+
+            if sent.endswith("?") or sent.endswith("？"):
+                pitch_delta = 4
+                rate_delta = -2
+                pause_ms = 320.0
+            elif sent.endswith("!") or sent.endswith("！"):
+                pitch_delta = 3
+                rate_delta = 3
+                pause_ms = 300.0
+            else:
+                if is_last_overall and len(sents) > 1:
+                    pitch_delta = -2
+                pause_ms = 260.0
+
+            if not is_last_overall:
+                if is_last_in_para:
+                    pause_ms = 420.0
+                    breath_after = True
+                elif word_count >= 7:
+                    breath_after = True
+            else:
+                pause_ms = 0.0
+
+            phrases.append({
+                "text": sent,
+                "pitch_delta_hz": pitch_delta,
+                "rate_delta_pct": rate_delta,
+                "pause_after_ms": pause_ms,
+                "breath_after": breath_after,
+            })
+    return phrases
+
+
+def synthesize_natural_pause(
+    duration_ms: float,
+    sample_rate: int = TARGET_SR,
+    with_breath: bool = False,
+) -> np.ndarray:
+    """Generate studio room-tone silence with optional soft human micro-breath inhale."""
+    n_samples = max(1, int(round(sample_rate * max(0.0, duration_ms) / 1000.0)))
+    rng = np.random.default_rng(107)
+    # Ultra-soft -62 dBFS room-tone floor (avoids jarring digital 0.0 dropouts)
+    pause = (rng.standard_normal(n_samples) * 0.00075).astype(np.float32)
+
+    if with_breath and duration_ms >= 220.0:
+        breath_len = min(int(sample_rate * 0.115), n_samples - int(sample_rate * 0.06))
+        if breath_len > 256:
+            raw_b = rng.standard_normal(breath_len).astype(np.float32)
+            nyq = sample_rate / 2.0
+            sos_b = sp_signal.butter(2, [480.0 / nyq, min(0.92, 2300.0 / nyq)], btype="bandpass", output="sos")
+            shaped_b = sp_signal.sosfiltfilt(sos_b, raw_b)
+            peak_b = float(np.max(np.abs(shaped_b))) or 1.0
+            env_b = np.sin(np.linspace(0.0, math.pi, breath_len, dtype=np.float32)) ** 1.6
+            # Subtle -38 dBFS human inhale breath placed right before next sentence
+            breath_sig = (shaped_b / peak_b) * env_b * 0.011
+            start_idx = max(0, n_samples - breath_len - int(sample_rate * 0.035))
+            pause[start_idx : start_idx + breath_len] += breath_sig.astype(np.float32)
+
+    return pause
+
+
+def stitch_prosodic_segments(
+    segments: List[Tuple[np.ndarray, float, bool]],
+    sample_rate: int = TARGET_SR,
+) -> np.ndarray:
+    """Trim dead padding, apply 12ms cosine fades, and stitch prosodic phrases with natural pauses."""
+    if not segments:
+        return np.zeros(0, dtype=np.float32)
+    if len(segments) == 1:
+        return segments[0][0]
+
+    parts: List[np.ndarray] = []
+    fade_len = max(16, int(sample_rate * 0.012))
+    for idx, (seg_audio, pause_ms, with_breath) in enumerate(segments):
+        if seg_audio is None or seg_audio.size == 0:
+            continue
+        trimmed = trim_silence(seg_audio, sample_rate, threshold_db=-44.0, pad_ms=28.0)
+        if trimmed.size > fade_len * 2:
+            ramp = np.linspace(0.0, 1.0, fade_len, dtype=np.float32)
+            trimmed = trimmed.copy()
+            trimmed[:fade_len] *= ramp
+            trimmed[-fade_len:] *= ramp[::-1]
+        parts.append(trimmed.astype(np.float32))
+        if idx < len(segments) - 1 and pause_ms > 20.0:
+            parts.append(synthesize_natural_pause(pause_ms, sample_rate, with_breath=with_breath))
+
+    if not parts:
+        return np.zeros(0, dtype=np.float32)
+    return np.concatenate(parts).astype(np.float32)
 
 
 _CYR_TO_LAT_SAPI = str.maketrans({
