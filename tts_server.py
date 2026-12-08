@@ -272,6 +272,7 @@ def _migrate_legacy_user_data() -> None:
 _migrate_legacy_user_data()
 DEFAULT_SERVER_SETTINGS = {
     "hotkey": "f8",         # "f8" | "ctrl_alt" | "ctrl_shift" | "f9" | "f10"
+    "hud_theme": "crimson", # "crimson" | "azure" | "emerald" | "violet" | "obsidian"
     "stt_engine": "google",  # fast online Mongolian/EN/JA STT with automatic local whisper.cpp offline fallback
     "whisper_model": "small",
     "chimege_token": "",
@@ -1640,6 +1641,7 @@ FLOWBAR_STATE = {
     "undo_until": 0.0,
     "offline_fallback": False,
     "interim_preview": "",
+    "hud_theme": SERVER_SETTINGS.get("hud_theme", "crimson"),
 }
 
 FLOWBAR_W, FLOWBAR_H = 360, 52
@@ -4214,6 +4216,7 @@ async def api_lyrics_export_video(
 
 class SettingsUpdateModel(BaseModel):
     hotkey: Optional[str] = None
+    hud_theme: Optional[str] = None
     disable_ctrl_alt: Optional[bool] = None
     stt_engine: Optional[str] = None
     whisper_model: Optional[str] = None
@@ -4282,6 +4285,8 @@ def api_save_settings(req: Union[SettingsUpdateModel, dict]):
             logger.warning("Autostart registry sync warning: %s", auto_err)
     global SERVER_SETTINGS
     SERVER_SETTINGS = saved
+    if "hud_theme" in saved:
+        FLOWBAR_STATE["hud_theme"] = saved["hud_theme"]
     res = dict(saved)
     res["chimege_token"] = mask_secret(res.get("chimege_token", ""))
     return res

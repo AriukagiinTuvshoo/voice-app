@@ -57,6 +57,7 @@ SETTING_CHOICES: Dict[str, Set[str]] = {
     "stt_engine": {"google", "whisper", "chimege", "whisper_cpp"},
     "whisper_model": {"tiny", "base", "small", "small-q5_0", "small-q5_1", "medium", "large-v3", "large-v3-turbo"},
     "language": {"auto", "mn", "en", "ja"},
+    "hud_theme": {"crimson", "azure", "emerald", "violet", "obsidian"},
 }
 
 BOOLEAN_SETTINGS: Set[str] = {

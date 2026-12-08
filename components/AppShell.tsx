@@ -111,6 +111,7 @@ function Provider({ children }: { children: ReactNode }) {
           const srv = await res.json();
           if (srv && typeof srv === "object") {
             if (srv.hotkey) merged.desktopHotkey = srv.hotkey;
+            if (srv.hud_theme) merged.hudTheme = srv.hud_theme;
             if (srv.stt_engine) merged.sttEngine = srv.stt_engine === "google" ? "auto" : srv.stt_engine;
             if (srv.whisper_model) merged.whisperModel = srv.whisper_model;
             if (srv.chimege_token !== undefined) merged.chimegeToken = srv.chimege_token;
@@ -306,6 +307,7 @@ function Provider({ children }: { children: ReactNode }) {
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
         hotkey: settings.desktopHotkey || "f8",
+        hud_theme: settings.hudTheme || "crimson",
         stt_engine: settings.sttEngine === "auto" ? "google" : settings.sttEngine,
         whisper_model: settings.whisperModel || "small",
         chimege_token: settings.chimegeToken || "",
@@ -1922,6 +1924,95 @@ export function SettingsPanel() {
           </select>
           <small style={{ display: "block", color: "var(--muted)", fontSize: "11px", marginTop: "4px" }}>
             Санамж: F8 болон Ctrl+Alt товчлуурууд аль аль нь байнга идэвхтэй ажиллана.
+          </small>
+        </div>
+
+        <div style={{ marginTop: "16px" }}>
+          <label style={{ display: "block", fontSize: "13px", fontWeight: 600, marginBottom: "8px" }}>
+            🎨 Phantom Wave HUD Өнгөний Загвар (5 төрөл):
+          </label>
+          <div
+            style={{
+              display: "grid",
+              gridTemplateColumns: "repeat(auto-fit, minmax(120px, 1fr))",
+              gap: "8px",
+            }}
+          >
+            {(
+              [
+                {
+                  id: "crimson",
+                  label: "Улаан Рубин",
+                  grad: "linear-gradient(135deg, #ff1744, #ff6b8b)",
+                  glow: "rgba(255, 23, 68, 0.45)",
+                },
+                {
+                  id: "azure",
+                  label: "Цэнхэр Неон",
+                  grad: "linear-gradient(135deg, #00b4ff, #00e5ff)",
+                  glow: "rgba(0, 180, 255, 0.45)",
+                },
+                {
+                  id: "emerald",
+                  label: "Ногоон Маргад",
+                  grad: "linear-gradient(135deg, #10b981, #34d399)",
+                  glow: "rgba(16, 185, 129, 0.45)",
+                },
+                {
+                  id: "violet",
+                  label: "Нил Ягаан",
+                  grad: "linear-gradient(135deg, #9333ea, #e879f9)",
+                  glow: "rgba(147, 51, 234, 0.45)",
+                },
+                {
+                  id: "obsidian",
+                  label: "Хар Мөнгөлөг",
+                  grad: "linear-gradient(135deg, #1e293b, #e2e8f0)",
+                  glow: "rgba(203, 213, 225, 0.4)",
+                },
+              ] as const
+            ).map((th) => {
+              const active = (settings.hudTheme || "crimson") === th.id;
+              return (
+                <button
+                  key={th.id}
+                  type="button"
+                  onClick={() => update("hudTheme", th.id)}
+                  style={{
+                    display: "flex",
+                    alignItems: "center",
+                    gap: "8px",
+                    padding: "9px 11px",
+                    borderRadius: "12px",
+                    border: active ? "1.5px solid #ffffff" : "1px solid var(--border)",
+                    background: active ? "rgba(255,255,255,0.08)" : "var(--card)",
+                    boxShadow: active ? `0 0 14px ${th.glow}` : "none",
+                    color: "var(--foreground)",
+                    fontSize: "12px",
+                    fontWeight: active ? 700 : 500,
+                    cursor: "pointer",
+                    transition: "all 0.18s ease",
+                  }}
+                >
+                  <span
+                    style={{
+                      width: "16px",
+                      height: "16px",
+                      borderRadius: "50%",
+                      background: th.grad,
+                      boxShadow: `0 0 8px ${th.glow}`,
+                      flexShrink: 0,
+                    }}
+                  />
+                  <span style={{ whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>
+                    {th.label}
+                  </span>
+                </button>
+              );
+            })}
+          </div>
+          <small style={{ display: "block", color: "var(--muted)", fontSize: "11px", marginTop: "6px" }}>
+            Сонгомогц дэлгэцийн Aurora долгион болон хүрээний туяа шууд солигдоно (апп дахин асаах шаардлагагүй).
           </small>
         </div>
 

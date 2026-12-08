@@ -244,11 +244,76 @@ def _destroy_dib_surface(mem_dc, hbm, old_bm):
         pass
 
 
-def _render_edge_glow_bgra(width: int, height: int, out_bgra: np.ndarray) -> None:
+HUD_THEMES: dict[str, dict] = {
+    "crimson": {
+        "edge": (255.0, 23.0, 68.0),
+        "edge_hot": (0.0, 75.0, 55.0),
+        "mist": (225.0, 18.0, 62.0),
+        "waves": ((255.0, 23.0, 68.0), (255.0, 46.0, 99.0), (255.0, 107.0, 139.0)),
+        "core": (255.0, 218.0, 228.0),
+        "bars": (255.0, 190.0, 210.0),
+        "halo": (255.0, 35.0, 82.0),
+        "body": (225.0, 26.0, 66.0),
+        "rim": (255.0, 185.0, 205.0),
+        "idle": (255.0, 35.0, 105.0),
+    },
+    "azure": {
+        "edge": (0.0, 174.0, 255.0),
+        "edge_hot": (90.0, 65.0, 0.0),
+        "mist": (14.0, 140.0, 235.0),
+        "waves": ((0.0, 180.0, 255.0), (0.0, 229.0, 255.0), (96.0, 165.0, 250.0)),
+        "core": (220.0, 248.0, 255.0),
+        "bars": (186.0, 236.0, 255.0),
+        "halo": (14.0, 185.0, 255.0),
+        "body": (2.0, 132.0, 220.0),
+        "rim": (186.0, 238.0, 255.0),
+        "idle": (0.0, 200.0, 255.0),
+    },
+    "emerald": {
+        "edge": (16.0, 195.0, 132.0),
+        "edge_hot": (80.0, 50.0, 65.0),
+        "mist": (10.0, 165.0, 112.0),
+        "waves": ((16.0, 185.0, 129.0), (52.0, 211.0, 153.0), (5.0, 150.0, 105.0)),
+        "core": (220.0, 255.0, 240.0),
+        "bars": (195.0, 252.0, 228.0),
+        "halo": (16.0, 215.0, 145.0),
+        "body": (10.0, 168.0, 112.0),
+        "rim": (185.0, 250.0, 222.0),
+        "idle": (20.0, 220.0, 150.0),
+    },
+    "violet": {
+        "edge": (168.0, 65.0, 255.0),
+        "edge_hot": (65.0, 95.0, 0.0),
+        "mist": (132.0, 38.0, 225.0),
+        "waves": ((147.0, 51.0, 234.0), (192.0, 132.0, 252.0), (232.0, 121.0, 249.0)),
+        "core": (245.0, 228.0, 255.0),
+        "bars": (233.0, 205.0, 255.0),
+        "halo": (168.0, 75.0, 255.0),
+        "body": (126.0, 34.0, 206.0),
+        "rim": (236.0, 205.0, 255.0),
+        "idle": (182.0, 92.0, 255.0),
+    },
+    "obsidian": {
+        "edge": (28.0, 34.0, 48.0),
+        "edge_hot": (155.0, 165.0, 182.0),
+        "mist": (18.0, 22.0, 32.0),
+        "waves": ((185.0, 198.0, 218.0), (226.0, 232.0, 240.0), (100.0, 116.0, 139.0)),
+        "core": (250.0, 252.0, 255.0),
+        "bars": (226.0, 234.0, 246.0),
+        "halo": (175.0, 188.0, 208.0),
+        "body": (26.0, 31.0, 44.0),
+        "rim": (235.0, 242.0, 252.0),
+        "idle": (210.0, 220.0, 235.0),
+    },
+}
+
+
+def _render_edge_glow_bgra(width: int, height: int, out_bgra: np.ndarray, theme_name: str = "crimson") -> None:
     """
-    Pre-render a soft 36px-feathered 4-edge Crimson Aura around the entire monitor.
+    Pre-render a soft 36px-feathered 4-edge Aurora Aura around the entire monitor.
     Zero sharp lines — pure liquid light fading smoothly inward.
     """
+    pal = HUD_THEMES.get(theme_name, HUD_THEMES["crimson"])
     ys = np.arange(height, dtype=np.float32)[:, None]
     xs = np.arange(width, dtype=np.float32)[None, :]
 
@@ -262,9 +327,11 @@ def _render_edge_glow_bgra(width: int, height: int, out_bgra: np.ndarray) -> Non
     alpha = np.clip(edge * 0.74 + corner * 0.28, 0.0, 0.88)
 
     hot = np.clip(edge ** 2.0, 0.0, 1.0)
-    r = 255.0
-    g = 23.0 + 75.0 * hot
-    b = 68.0 + 55.0 * hot
+    er, eg, eb = pal["edge"]
+    hr, hg, hb = pal["edge_hot"]
+    r = np.clip(er + hr * hot, 0.0, 255.0)
+    g = np.clip(eg + hg * hot, 0.0, 255.0)
+    b = np.clip(eb + hb * hot, 0.0, 255.0)
 
     out_bgra[:, :, 0] = np.clip(b * alpha, 0, 255).astype(np.uint8)
     out_bgra[:, :, 1] = np.clip(g * alpha, 0, 255).astype(np.uint8)
@@ -369,9 +436,11 @@ class PhantomWaveRibbonRenderer:
             self._label_cache[text] = _render_label_rgba(text, width=360, height=34)
         return self._label_cache[text]
 
-    def render_idle_line(self, out_bgra: np.ndarray, t: float) -> None:
-        """Render a whisper-thin 4px glowing ruby breath line at the very bottom center (no box!)."""
+    def render_idle_line(self, out_bgra: np.ndarray, t: float, theme_name: str = "crimson") -> None:
+        """Render a whisper-thin 4px glowing breath line at the very bottom center (no box!)."""
         out_bgra.fill(0)
+        pal = HUD_THEMES.get(theme_name, HUD_THEMES["crimson"])
+        ir, ig, ib = pal["idle"]
         h, w = self.h, self.w
         breath = 0.42 + 0.28 * math.sin(t * 2.2)
         half_len = 54
@@ -385,9 +454,9 @@ class PhantomWaveRibbonRenderer:
         vy = np.exp(-0.5 * ((ys - (h - 3.5)) / 2.2) ** 2)
 
         alpha = np.clip(vy * hx[None, :] * breath, 0.0, 0.85)
-        out_bgra[y0:h, x0:x1, 0] = np.clip(105.0 * alpha, 0, 255).astype(np.uint8)  # B
-        out_bgra[y0:h, x0:x1, 1] = np.clip(35.0 * alpha, 0, 255).astype(np.uint8)   # G
-        out_bgra[y0:h, x0:x1, 2] = np.clip(255.0 * alpha, 0, 255).astype(np.uint8)  # R
+        out_bgra[y0:h, x0:x1, 0] = np.clip(ib * alpha, 0, 255).astype(np.uint8)  # B
+        out_bgra[y0:h, x0:x1, 1] = np.clip(ig * alpha, 0, 255).astype(np.uint8)  # G
+        out_bgra[y0:h, x0:x1, 2] = np.clip(ir * alpha, 0, 255).astype(np.uint8)  # R
         out_bgra[y0:h, x0:x1, 3] = np.clip(alpha * 255.0, 0, 255).astype(np.uint8)
 
     def render(
@@ -399,7 +468,9 @@ class PhantomWaveRibbonRenderer:
         opacity: float,
         label_text: str = "VOICE · AUTO",
         emerald_mix: float = 0.0,
+        theme_name: str = "crimson",
     ) -> None:
+        pal = HUD_THEMES.get(theme_name, HUD_THEMES["crimson"])
         h, w = self.h, self.w
         x = self.x
         y = self.y
@@ -407,16 +478,16 @@ class PhantomWaveRibbonRenderer:
         em = max(0.0, min(1.0, emerald_mix))
         amp_scale = 1.0 + e * 1.25
 
-        # Color palette: Crimson (#FF1744, #FF2E63, #FF6B8B) or Emerald completion flash (#10B981, #34D399)
-        def _mix(c_red, c_grn):
+        # Mix active theme palette with Emerald completion flash (#10B981, #34D399)
+        def _mix(c_base, c_grn):
             return (
-                c_red[0] * (1.0 - em) + c_grn[0] * em,
-                c_red[1] * (1.0 - em) + c_grn[1] * em,
-                c_red[2] * (1.0 - em) + c_grn[2] * em,
+                c_base[0] * (1.0 - em) + c_grn[0] * em,
+                c_base[1] * (1.0 - em) + c_grn[1] * em,
+                c_base[2] * (1.0 - em) + c_grn[2] * em,
             )
 
         # 1. Full-width bottom translucent mist (alpha 0.85 -> 0.0)
-        mist_col = _mix((225.0, 18.0, 62.0), (16.0, 185.0, 129.0))
+        mist_col = _mix(pal["mist"], (16.0, 185.0, 129.0))
         mist = self.bottom_mist * (0.48 + 0.24 * e) * self.h_fade[None, :]
         r_acc = mist * mist_col[0]
         g_acc = mist * mist_col[1]
@@ -424,28 +495,29 @@ class PhantomWaveRibbonRenderer:
         a_acc = mist * 0.86
 
         # 2. Three silky overlapping flowing Aurora Ribbons across entire screen width
+        w1, w2, w3 = pal["waves"]
+        core_col = _mix(pal["core"], (220.0, 255.0, 240.0))
         waves = [
-            # (base_y, amp, freq, speed, thick, crimson_rgb, emerald_rgb, strength)
-            (h - 46.0, 24.0 * amp_scale, 1.8, 2.0, 18.0, (255.0, 23.0, 68.0), (16.0, 185.0, 129.0), 0.76),
-            (h - 34.0, 18.0 * amp_scale, 2.9, -2.7, 12.0, (255.0, 46.0, 99.0), (52.0, 211.0, 153.0), 0.72),
-            (h - 56.0, 28.0 * amp_scale, 1.25, 1.35, 26.0, (255.0, 107.0, 139.0), (110.0, 231.0, 183.0), 0.52),
+            (h - 46.0, 24.0 * amp_scale, 1.8, 2.0, 18.0, w1, (16.0, 185.0, 129.0), 0.76),
+            (h - 34.0, 18.0 * amp_scale, 2.9, -2.7, 12.0, w2, (52.0, 211.0, 153.0), 0.72),
+            (h - 56.0, 28.0 * amp_scale, 1.25, 1.35, 26.0, w3, (110.0, 231.0, 183.0), 0.52),
         ]
-        for base_y, amp, freq, speed, thick, c_red, c_grn, strength in waves:
-            cr, cg, cb = _mix(c_red, c_grn)
-            # Smooth flowing liquid curve across full width
+        for base_y, amp, freq, speed, thick, c_base, c_grn, strength in waves:
+            cr, cg, cb = _mix(c_base, c_grn)
             wy = base_y + amp * np.sin(x * math.tau * freq + t * speed) * (0.45 + 0.55 * np.sin(x * math.pi))
             dist = np.abs(y - wy[None, :])
             glow = np.exp(-0.5 * (dist / thick) ** 2) * self.h_fade[None, :] * strength
             core = np.exp(-0.5 * (dist / max(2.4, thick * 0.20)) ** 2) * self.h_fade[None, :] * (0.58 + 0.34 * e)
-            r_acc += glow * cr + core * 255.0
-            g_acc += glow * cg + core * (218.0 + 30.0 * em)
-            b_acc += glow * cb + core * (228.0 + 18.0 * em)
+            r_acc += glow * cr + core * core_col[0]
+            g_acc += glow * cg + core * core_col[1]
+            b_acc += glow * cb + core * core_col[2]
             a_acc = np.maximum(a_acc, np.clip(glow + core * 0.85, 0.0, 0.94))
 
         # 3. Symmetrical horizontal equalizer bars radiating left & right from the 48px Mic Orb
         bar_count = 20
         bar_spacing = 7
         lv = levels if levels else [6, 10, 14, 10, 6]
+        bc = _mix(pal["bars"], (209.0, 250.0, 229.0))
         for idx in range(bar_count):
             taper = max(0.12, 1.0 - (idx / float(bar_count)) ** 1.1)
             raw_lvl = lv[idx % len(lv)]
@@ -460,16 +532,15 @@ class PhantomWaveRibbonRenderer:
                     x0 = max(0, bx - 1)
                     x1 = min(w, bx + 2)
                     bar_a = 0.88 * taper
-                    bc = _mix((255.0, 190.0, 210.0), (209.0, 250.0, 229.0))
                     r_acc[y0:y1, x0:x1] += bc[0] * bar_a
                     g_acc[y0:y1, x0:x1] += bc[1] * bar_a
                     b_acc[y0:y1, x0:x1] += bc[2] * bar_a
                     a_acc[y0:y1, x0:x1] = np.maximum(a_acc[y0:y1, x0:x1], bar_a)
 
-        # 4. Frameless Glowing 48px (r=24) Ruby Mic Orb + Pulsing Halo Ring
+        # 4. Frameless Glowing 48px (r=24) Mic Orb + Pulsing Halo Ring
         pulse_r = 24.0 + 3.2 * e + 1.4 * math.sin(t * 5.2)
         d = self.orb_dist
-        halo_col = _mix((255.0, 35.0, 82.0), (16.0, 220.0, 150.0))
+        halo_col = _mix(pal["halo"], (16.0, 220.0, 150.0))
         halo = np.exp(-0.5 * (d / (pulse_r * 1.45)) ** 2) * (0.82 + 0.18 * e)
         r_acc += halo * halo_col[0]
         g_acc += halo * halo_col[1]
@@ -480,18 +551,20 @@ class PhantomWaveRibbonRenderer:
         ring_r = pulse_r + 6.0 + 8.0 * ((t * 0.9) % 1.0)
         ring_fade = max(0.0, 1.0 - ((t * 0.9) % 1.0))
         ring = np.exp(-0.5 * ((d - ring_r) / 1.8) ** 2) * ring_fade * (0.55 + 0.3 * e)
-        r_acc += ring * 255.0
-        g_acc += ring * (140.0 + 100.0 * em)
-        b_acc += ring * (170.0 + 50.0 * em)
+        rim_col = _mix(pal["rim"], (185.0, 250.0, 222.0))
+        r_acc += ring * rim_col[0]
+        g_acc += ring * rim_col[1]
+        b_acc += ring * rim_col[2]
         a_acc = np.maximum(a_acc, np.clip(ring, 0.0, 0.85))
 
-        # Translucent glowing ruby glass orb body + bright specular rim
+        # Translucent glowing glass orb body + bright specular rim
         orb_body = np.clip((pulse_r - d) * 0.8, 0.0, 1.0)
         orb_rim = np.exp(-0.5 * ((d - pulse_r) / 2.0) ** 2) * 0.95
-        body_col = _mix((225.0 + 28.0 * e, 26.0 + 28.0 * e, 66.0 + 28.0 * e), (16.0, 185.0, 129.0))
-        r_acc = r_acc * (1.0 - orb_body) + orb_body * body_col[0] + orb_rim * 255.0
-        g_acc = g_acc * (1.0 - orb_body) + orb_body * body_col[1] + orb_rim * (185.0 + 60.0 * em)
-        b_acc = b_acc * (1.0 - orb_body) + orb_body * body_col[2] + orb_rim * (205.0 + 35.0 * em)
+        b0, b1, b2 = pal["body"]
+        body_col = _mix((min(255.0, b0 + 25.0 * e), min(255.0, b1 + 25.0 * e), min(255.0, b2 + 25.0 * e)), (16.0, 185.0, 129.0))
+        r_acc = r_acc * (1.0 - orb_body) + orb_body * body_col[0] + orb_rim * rim_col[0]
+        g_acc = g_acc * (1.0 - orb_body) + orb_body * body_col[1] + orb_rim * rim_col[1]
+        b_acc = b_acc * (1.0 - orb_body) + orb_body * body_col[2] + orb_rim * rim_col[2]
         a_acc = np.maximum(a_acc, np.clip(orb_body * 0.95 + orb_rim, 0.0, 1.0))
 
         # Crisp white microphone glyph
@@ -621,7 +694,10 @@ class CrimsonAuroraHUD:
             edge_dc, edge_bm, edge_old, edge_arr = _create_dib_surface(sw, sh)
             wave_dc, wave_bm, wave_old, wave_arr = _create_dib_surface(wave_w, wave_h)
 
-            _render_edge_glow_bgra(sw, sh, edge_arr)
+            active_theme = str(self._state_provider().get("hud_theme", "crimson"))
+            if active_theme not in HUD_THEMES:
+                active_theme = "crimson"
+            _render_edge_glow_bgra(sw, sh, edge_arr, active_theme)
             renderer = PhantomWaveRibbonRenderer(wave_w, wave_h)
 
             pt_zero = POINT(0, 0)
@@ -652,6 +728,14 @@ class CrimsonAuroraHUD:
                 st["ui_alive"] = True
                 st["ui_heartbeat"] = time.time()
                 st["ui_error"] = ""
+
+                # Live theme switching without restart!
+                req_theme = str(st.get("hud_theme", "crimson"))
+                if req_theme not in HUD_THEMES:
+                    req_theme = "crimson"
+                if req_theme != active_theme:
+                    active_theme = req_theme
+                    _render_edge_glow_bgra(sw, sh, edge_arr, active_theme)
 
                 status = st.get("status", "idle")
                 now = time.perf_counter()
@@ -718,7 +802,7 @@ class CrimsonAuroraHUD:
 
                     renderer.render(
                         wave_arr, t, smooth_energy, levels, opacity,
-                        label_text=lbl_txt, emerald_mix=em_mix,
+                        label_text=lbl_txt, emerald_mix=em_mix, theme_name=active_theme,
                     )
                     blend.SourceConstantAlpha = 255
                     _user32.UpdateLayeredWindow(
@@ -740,7 +824,7 @@ class CrimsonAuroraHUD:
                                 SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE,
                             )
                             wave_vis = True
-                        renderer.render_idle_line(wave_arr, t)
+                        renderer.render_idle_line(wave_arr, t, theme_name=active_theme)
                         blend.SourceConstantAlpha = 255
                         _user32.UpdateLayeredWindow(
                             wave_hwnd, None, ctypes.byref(wave_pos), ctypes.byref(wave_size),

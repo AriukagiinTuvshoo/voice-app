@@ -4,6 +4,7 @@ export type RecordingMode = "toggle" | "push_to_talk" | "microphone";
 export type Shortcut = "Space" | "F2" | "F4" | "F8" | "Ctrl+Space" | "Alt+Space";
 export type ProcessingMode = "raw" | "standard" | "clean" | "polished";
 export type Theme = "light" | "dark" | "system";
+export type HudTheme = "crimson" | "azure" | "emerald" | "violet" | "obsidian";
 export type SttEngine = "chimege" | "browser" | "auto" | "google" | "whisper";
 
 export interface ChimegeVoice {
@@ -55,6 +56,7 @@ export interface Settings {
   mongolianGrammar?: boolean;
   offlineOnly?: boolean;
   allowCloudStt?: boolean;
+  hudTheme?: HudTheme;
 }
 
 export interface TranscriptionRecord {
