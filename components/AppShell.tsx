@@ -449,9 +449,11 @@ function Shell({ children }: { children: ReactNode }) {
             style={{
               display: "flex",
               alignItems: "center",
+              flexWrap: "wrap",
               gap: "8px",
               fontSize: "12px",
               color: "var(--muted)",
+              minWidth: 0,
             }}
           >
             <span
@@ -459,6 +461,7 @@ function Shell({ children }: { children: ReactNode }) {
                 width: "8px",
                 height: "8px",
                 borderRadius: "50%",
+                flexShrink: 0,
                 background: isFlowRecording
                   ? "#ef4444"
                   : flowbarStatus.visible
@@ -471,12 +474,12 @@ function Shell({ children }: { children: ReactNode }) {
                   : "none",
               }}
             />
-            <span>
+            <span style={{ whiteSpace: "nowrap" }}>
               {isFlowRecording
-                ? "🔴 Систем дээр яриа бичиж байна..."
-                : "Шууд бичих товчлуур:"}
+                ? "Систем дээр яриа бичиж байна..."
+                : "Шууд бичих:"}
             </span>
-            <kbd>
+            <kbd style={{ whiteSpace: "nowrap" }}>
               {
                 settings.desktopHotkey === "f8" ? "F8" :
                 settings.desktopHotkey === "ctrl_shift" ? "Ctrl + Shift" :
@@ -486,7 +489,7 @@ function Shell({ children }: { children: ReactNode }) {
                 settings.desktopHotkey === "f10" ? "F10" :
                 settings.desktopHotkey === "f2" ? "F2" :
                 settings.desktopHotkey === "f4" ? "F4" :
-                "Ctrl + Alt (буюу F8)"
+                "Ctrl + Alt (F8)"
               }
             </kbd>
 
@@ -498,6 +501,7 @@ function Shell({ children }: { children: ReactNode }) {
                 fontSize: "11px",
                 padding: "3px 9px",
                 borderRadius: "12px",
+                whiteSpace: "nowrap",
                 background: isOnline ? "rgba(16, 185, 129, 0.12)" : "rgba(245, 158, 11, 0.15)",
                 color: isOnline ? "#10b981" : "#f59e0b",
                 border: isOnline ? "1px solid rgba(16, 185, 129, 0.25)" : "1px solid rgba(245, 158, 11, 0.3)",
@@ -517,31 +521,32 @@ function Shell({ children }: { children: ReactNode }) {
             </span>
           </div>
 
-          <div style={{ display: "flex", gap: "10px", alignItems: "center" }}>
+          <div style={{ display: "flex", gap: "8px", alignItems: "center", flexWrap: "wrap" }}>
             <button
               type="button"
               onClick={toggleFlowBar}
               className="btn-secondary"
               style={{
                 fontSize: "12px",
-                padding: "7px 14px",
+                padding: "6px 12px",
+                whiteSpace: "nowrap",
                 borderColor: flowbarStatus.visible ? "rgba(16, 185, 129, 0.4)" : undefined,
                 background: flowbarStatus.visible ? "rgba(16, 185, 129, 0.08)" : undefined,
               }}
               title="Дэлгэцийн баруун доод буланд хөвөх жижиг VOICE Капсул цонхыг харуулах / нуух"
             >
-              <FlowBarIcon width={16} height={16} />
-              <span>{flowbarStatus.visible ? "VOICE Капсул: Идэвхтэй" : "VOICE Капсул: Нуусан"}</span>
+              <FlowBarIcon width={15} height={15} />
+              <span>{flowbarStatus.visible ? "Капсул: Идэвхтэй" : "Капсул: Нуусан"}</span>
             </button>
 
             <button
               type="button"
               onClick={resetFlowBarPosition}
               className="btn-secondary"
-              style={{ fontSize: "12px", padding: "7px 12px" }}
+              style={{ fontSize: "12px", padding: "6px 10px", whiteSpace: "nowrap" }}
               title="VOICE Капсул байрлалыг дэлгэцийн баруун доод буланд шилжүүлж сэргээх"
             >
-              <span>📍 Капсул байрлал</span>
+              <span>📍 Байрлал</span>
             </button>
 
             <Link
