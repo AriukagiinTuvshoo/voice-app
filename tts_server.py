@@ -2923,17 +2923,29 @@ def _flowbar_supervisor() -> None:
 
 def _native_flowbar_ui_worker() -> None:
     """
-    Always-on-top floating pill (Tkinter). WS_EX_NOACTIVATE keeps focus in the target app.
-    All Tk calls happen on this thread; other threads talk to it through _flowbar_cmds.
+    True 32-bit ARGB Per-Pixel Alpha 'Phantom Wave Ribbon' + Full-Screen Crimson Edge Aura HUD.
+    Completely replaces the legacy opaque square Tkinter box.
     """
     global _tk_root, _flowbar_hwnd
     if os.name != "nt":
         return
 
     attach_to_interactive_desktop()
-
     FLOWBAR_STATE["ui_alive"] = False
     FLOWBAR_STATE["ui_fatal"] = False
+    try:
+        from crimson_hud import CrimsonAuroraHUD
+        hud = CrimsonAuroraHUD(
+            state_provider=lambda: FLOWBAR_STATE,
+            on_stop_click=stop_native_flowbar_recording,
+        )
+        hud.run_blocking()
+        return
+    except Exception as err:
+        FLOWBAR_STATE["ui_error"] = f"PhantomHUD error: {err}"[:200]
+        print("[-] PhantomHUD failed:", FLOWBAR_STATE["ui_error"], flush=True)
+        return
+
     try:
         import tkinter as tk
     except ImportError as err:
