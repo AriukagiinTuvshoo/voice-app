@@ -1588,8 +1588,8 @@ def transcribe_wav_bytes(raw_bytes: bytes, language: str = "mn") -> tuple[str, s
             text += "."
         return text, ""
 
-    if net_err_found or not text:
-        # Offline Dictation Fallback: seamlessly fall back to local Whisper
+    if net_err_found:
+        # Offline Dictation Fallback: seamlessly fall back to local Whisper only when offline/network error occurred
         try:
             logger.info("[STT] Online STT unavailable (net_err=%s), fallback to local Whisper...", net_err_found)
             m_name = SERVER_SETTINGS.get("whisper_model", "small")
@@ -1600,8 +1600,9 @@ def transcribe_wav_bytes(raw_bytes: bytes, language: str = "mn") -> tuple[str, s
         except Exception as fb_err:
             logger.warning("[STT] Whisper offline fallback error: %s", str(fb_err).encode("ascii", "replace").decode("ascii"))
 
-        if net_err_found:
-            return "", "Интернет холболтоо шалгана уу (Google Speech API холбогдсонгүй)."
+        return "", "Интернет холболтоо шалгана уу (Google Speech API холбогдсонгүй)."
+
+    if not text:
         return "", "Яриа танигдсангүй. Микрофондоо ойрхон, тод ярина уу."
 
     FLOWBAR_STATE["offline_fallback"] = False
