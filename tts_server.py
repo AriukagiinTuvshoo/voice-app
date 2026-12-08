@@ -2434,6 +2434,10 @@ def insert_text_to_active_window(text: str, hwnd: int = 0) -> bool:
     if not text or os.name != "nt":
         return False
 
+    # CRITICAL: Ensure this worker thread is attached to the user's real interactive desktop
+    # so GetForegroundWindow, OpenClipboard, and SendInput(Ctrl+V) reach Chrome/Word/Gemini!
+    attach_to_interactive_desktop()
+
     text = unicodedata.normalize("NFC", text)
     cfg = load_server_settings()
     restore_enabled = cfg.get("restore_clipboard", True)
@@ -2646,6 +2650,7 @@ def stop_native_flowbar_recording() -> None:
 
 def _process_native_recording() -> None:
     global _last_stop_time
+    attach_to_interactive_desktop()
     try:
         with _recording_lock:
             if not _recording_Buffer:
