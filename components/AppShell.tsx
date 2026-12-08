@@ -1088,17 +1088,28 @@ export function Workspace() {
 
   return (
     <section className="workspace">
-      <div className="heading">
+      <div className="heading" style={{ marginBottom: "22px" }}>
         <div>
           <small>VOICE INTELLIGENCE STUDIO — Ухаалаг Дуу Хоолойн Орчин</small>
-          <h1>Ярихыг урлаг болго.</h1>
-          <p>
-            Монгол болон олон улсын яриа таних, зөв бичих дүрэм, дуу хоолой хувилах (VoiceStudio) болон Word/Facebook/Chrome дээр <kbd>F8</kbd> эсвэл <kbd>Ctrl+Alt</kbd> дарж шууд бичих систем.
+          <h1 style={{ fontSize: "clamp(28px, 3.6vw, 40px)", margin: "6px 0 8px" }}>Ярихыг урлаг болго.</h1>
+          <p style={{ fontSize: "14px", maxWidth: "740px" }}>
+            Монгол, Англи, Япон яриа таних, зөв бичих дүрэм, дуу хоолой хувилах (VoiceStudio) болон Word / Chrome / Telegram дээр <kbd>F8</kbd> эсвэл <kbd>Ctrl+Alt</kbd> дарж шууд бичих систем.
           </p>
         </div>
       </div>
 
       <div className={`stage ${state === "recording" ? "active-stage" : ""}`}>
+        <div className={`stage-pill ${state === "recording" ? "recording" : state === "processing" ? "processing" : ""}`}>
+          <span className="stage-pill-dot" />
+          <span>
+            {state === "recording"
+              ? `Сонсож байна • ${mm}:${ss}`
+              : state === "processing"
+              ? "AI боловсруулж байна..."
+              : "Студи бэлэн • Микрофон идэвхтэй"}
+          </span>
+        </div>
+
         <div className={state === "recording" ? "halo pulse" : "halo"}>
           <button
             className={state === "recording" ? "mic recording" : "mic"}
@@ -1113,30 +1124,32 @@ export function Workspace() {
 
         <strong>{label}</strong>
 
-        {state === "recording" && (
-          <div style={{ textAlign: "center" }}>
-            <time>{mm}:{ss}</time>
-            <div className="waveform-bars">
-              {audioLevels.map((lvl, idx) => (
-                <div
-                  key={idx}
-                  className="waveform-bar"
-                  style={{
-                    height: `${Math.max(6, lvl + (idx % 2 === 0 ? 6 : -4))}px`,
-                    opacity: 0.7 + (lvl / 40) * 0.3,
-                  }}
-                />
-              ))}
-            </div>
-          </div>
-        )}
+        {/* 16-Bar Symmetric Studio Equalizer */}
+        <div className="waveform-bars" aria-hidden="true">
+          {Array.from({ length: 16 }, (_, idx) => {
+            const mirrorIdx = Math.min(idx, 15 - idx);
+            const srcLevel = audioLevels[mirrorIdx % audioLevels.length] || 10;
+            const idleH = 5 + ((mirrorIdx * 3) % 10);
+            const liveH = Math.max(6, Math.min(34, srcLevel * 0.95 + (idx % 2 === 0 ? 5 : -2)));
+            return (
+              <div
+                key={idx}
+                className={`waveform-bar ${state === "recording" ? "live" : ""}`}
+                style={{
+                  height: `${state === "recording" ? liveH : idleH}px`,
+                  opacity: state === "recording" ? 0.85 : 0.32,
+                }}
+              />
+            );
+          })}
+        </div>
 
-        <p style={{ fontSize: "13px", color: "var(--muted)", margin: 0, textAlign: "center" }}>
+        <p style={{ fontSize: "12.5px", color: "var(--muted)", margin: 0, textAlign: "center", maxWidth: "560px" }}>
           {state === "recording"
             ? livePreview
               ? `Сонсож байна: "${livePreview}"`
               : "Дуу хоолойг бодит цагт бичиж байна..."
-            : "✨ Word, Facebook, Chrome дээр курсороо байрлуулаад Ctrl+Alt дарж ярихад текст шууд бичигдэнэ"}
+            : "✨ Микрофон дээр дарж ярих эсвэл дурын програм дээр F8 / Ctrl+Alt дарж шууд бичээрэй"}
         </p>
       </div>
 
@@ -1229,13 +1242,42 @@ export function Workspace() {
               placeholder="Бичвэр энд харагдана..."
             />
           ) : displayedText ? (
-            <p className="transcript-text">{displayedText}</p>
+            <div
+              className="utterance-bubble"
+              onClick={() => setEditing(true)}
+              title="Дарж шууд засах боломжтой"
+            >
+              <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "8px", fontSize: "11px", color: "var(--muted)" }}>
+                <span style={{ fontWeight: 600, color: "var(--accent)" }}>🎤 Таны бичвэр • Дарж засах</span>
+                <span>~{Math.max(1, Math.ceil(stats.charCount / 14))} сек уншилт</span>
+              </div>
+              <p className="transcript-text" style={{ margin: 0 }}>{displayedText}</p>
+            </div>
           ) : (
             <div className="empty">
-              <b>Таны текстийн үр дүн энд бууна.</b>
+              <b>Таны яриа ба бичвэр энд шууд бууна</b>
               <small>
-                Микрофон дээр дарж ярих эсвэл Facebook / Word дээр очоод <kbd>Ctrl+Alt</kbd> дарж шууд ярьж бичээрэй.
+                Дээрх микрофон дээр дарж ярих, эсвэл доорх жишээнээс сонгож AI найруулга болон VoiceStudio хоолойг шууд туршаарай.
               </small>
+              <div className="starter-grid">
+                {[
+                  "Сайн байна уу? Маргааш 14:30 цагт уулзалтаа товлоё.",
+                  "2026 оны 12-р сарын 8-нд 50,000₮-ийн QPay төлбөр 95.8% амжилттай.",
+                  "Өнөөдөр Улаанбаатар хотод цаг агаар цэлмэг, сайхан өдөр байна!",
+                ].map((sample, sIdx) => (
+                  <button
+                    key={sIdx}
+                    type="button"
+                    className="starter-chip"
+                    onClick={() => {
+                      setRawText(sample);
+                      setWorkspaceText(sample);
+                    }}
+                  >
+                    ✨ {sample}
+                  </button>
+                ))}
+              </div>
             </div>
           )}
         </div>
