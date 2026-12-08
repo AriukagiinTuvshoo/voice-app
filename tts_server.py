@@ -272,7 +272,7 @@ def _migrate_legacy_user_data() -> None:
 _migrate_legacy_user_data()
 DEFAULT_SERVER_SETTINGS = {
     "hotkey": "f8",         # "f8" | "ctrl_alt" | "ctrl_shift" | "f9" | "f10"
-    "stt_engine": "whisper",  # local-first default ("whisper" | "whisper_cpp" | "google" | "chimege") # "google" | "whisper" | "chimege"
+    "stt_engine": "google",  # fast online Mongolian/EN/JA STT with automatic local whisper.cpp offline fallback
     "whisper_model": "small",
     "chimege_token": "",
     "language": "auto",
@@ -307,7 +307,7 @@ DEFAULT_SERVER_SETTINGS = {
     },
     "disable_ctrl_alt": False,
     "offline_only": False,
-    "opt_in_google_stt": False,
+    "opt_in_google_stt": True,
     "opt_in_spellcheck_mn": False,
 }
 
@@ -1557,11 +1557,18 @@ def transcribe_wav_bytes(raw_bytes: bytes, language: str = "mn") -> tuple[str, s
                 has_en_words = bool(en_txt and re.search(r"(?i)\b(hello|my|name|is|thank|you|very|much|nice|to|meet|how|are|good|morning|night|day|what|where|when|why|who|please|help|welcome|google|chrome|chatgpt|voice|world|test)\b", en_txt))
                 has_mn_words = bool(mn_txt and re.search(r"(?i)[а-яөүё]", mn_txt))
 
-                # Priority scoring
+                # Priority scoring (Mongolian-first in AUTO mode so ja-JP phonetic hallucinations don't hijack MN speech)
                 chosen = ""
-                if has_jp and (ja_conf >= 0.70 or ja_conf >= mn_conf - 0.12 or not has_mn_words):
+                if has_mn_words and mn_conf >= 0.55:
+                    if has_jp and ja_conf >= 0.88 and ja_conf >= mn_conf + 0.15:
+                        chosen = ja_txt
+                    elif has_en_words and en_conf >= 0.88 and en_conf >= mn_conf + 0.12:
+                        chosen = en_txt
+                    else:
+                        chosen = mn_txt
+                elif has_jp and (ja_conf >= 0.78 or not has_mn_words):
                     chosen = ja_txt
-                elif has_en_words and (en_conf >= 0.72 or en_conf >= mn_conf - 0.08 or not has_mn_words):
+                elif has_en_words and (en_conf >= 0.75 or not has_mn_words):
                     chosen = en_txt
                 elif has_mn_words:
                     chosen = mn_txt
@@ -3070,29 +3077,33 @@ def _native_flowbar_ui_worker() -> None:
                 return
             ui["last_sig"] = sig
             canvas.delete("all")
-            canvas.create_text(11, 26, text="\u22ee\u22ee", fill="#475569", font=F(15, True))
+            canvas.create_text(11, 26, text="\u22ee\u22ee", fill="#6b3040", font=F(15, True))
             if st == "idle":
-                canvas.configure(bg="#0b0f19", highlightbackground="#3b82f6", highlightthickness=1)
-                canvas.create_oval(24, 11, 54, 41, fill="#1e1b4b", outline="#6366f1", width=2)
-                canvas.create_oval(34, 21, 44, 31, fill="#818cf8", outline="")
-                canvas.create_text(140, 18, text="VOICE CAPSULE", fill="#ffffff", font=F(13, True))
-                canvas.create_text(140, 35, text=f"Дарж ярих \u2022 {hk_name}", fill="#94a3b8", font=F(11))
+                canvas.configure(bg="#0d070c", highlightbackground="#f43f5e", highlightthickness=1)
+                # Glowing ruby mic orb with subtle specular ring
+                canvas.create_oval(22, 9, 56, 43, fill="#2a0a14", outline="#be123c", width=1)
+                canvas.create_oval(25, 12, 53, 40, fill="#881337", outline="#fb7185", width=2)
+                canvas.create_oval(34, 21, 44, 31, fill="#fff1f2", outline="")
+                canvas.create_text(142, 18, text="VOICE CAPSULE", fill="#fff1f2", font=F(13, True))
+                canvas.create_text(142, 35, text=f"Дарж ярих \u2022 {hk_name}", fill="#fda4af", font=F(11))
             elif st == "recording":
-                canvas.configure(bg="#450a0a", highlightbackground="#ef4444", highlightthickness=2)
-                canvas.create_oval(24, 11, 54, 41, fill="#991b1b", outline="#f87171", width=2)
+                canvas.configure(bg="#2b0610", highlightbackground="#ff2a5f", highlightthickness=2)
+                canvas.create_oval(22, 9, 56, 43, fill="#7f1d1d", outline="#fda4af", width=2)
+                canvas.create_oval(27, 14, 51, 38, fill="#e11d48", outline="#ffe4e6", width=1)
                 canvas.create_oval(34, 21, 44, 31, fill="#ffffff", outline="")
-                canvas.create_text(95, 26, text=f"{secs}s", fill="#ffffff", font=F(15, True))
+                canvas.create_text(88, 26, text=f"● {secs}s", fill="#ffe4e6", font=F(14, True))
                 for i, l in enumerate(lvls):
-                    bx = 126 + i * 9
-                    bh = max(6, min(32, int(l * 1.3)))
-                    canvas.create_rectangle(bx, 26 - bh // 2, bx + 5, 26 + bh // 2, fill="#38bdf8", outline="")
+                    bx = 122 + i * 9
+                    bh = max(6, min(34, int(l * 1.4)))
+                    bar_col = "#fff1f2" if bh > 22 else "#fb7185" if bh > 14 else "#f43f5e"
+                    canvas.create_rectangle(bx, 26 - bh // 2, bx + 5, 26 + bh // 2, fill=bar_col, outline="")
             elif st == "processing":
-                canvas.configure(bg="#1e1b4b", highlightbackground="#818cf8", highlightthickness=2)
-                canvas.create_oval(24, 11, 54, 41, fill="#312e81", outline="#a5b4fc", width=1)
-                canvas.create_text(39, 26, text="...", fill="#ffffff", font=F(15, True))
-                canvas.create_text(145, 26, text="Таньж байна...", fill="#e0e7ff", font=F(12, True))
+                canvas.configure(bg="#1d0b1a", highlightbackground="#fb7185", highlightthickness=2)
+                canvas.create_oval(24, 11, 54, 41, fill="#4c0519", outline="#fda4af", width=1)
+                canvas.create_text(39, 26, text="...", fill="#fff1f2", font=F(15, True))
+                canvas.create_text(145, 26, text="Таньж байна...", fill="#ffe4e6", font=F(12, True))
             elif st == "success":
-                canvas.configure(bg="#064e3b", highlightbackground="#10b981", highlightthickness=2)
+                canvas.configure(bg="#06392c", highlightbackground="#10b981", highlightthickness=2)
                 canvas.create_oval(24, 11, 54, 41, fill="#065f46", outline="#34d399", width=1)
                 canvas.create_text(39, 26, text="\u2713", fill="#34d399", font=F(16, True))
                 cfg_undo = SERVER_SETTINGS.get("undo_button", False)
@@ -3104,15 +3115,15 @@ def _native_flowbar_ui_worker() -> None:
                 else:
                     canvas.create_text(145, 26, text=f"Бичигдлээ: {preview}", fill="#ffffff", font=F(12, True))
             else:
-                canvas.configure(bg="#450a0a", highlightbackground="#f59e0b", highlightthickness=2)
+                canvas.configure(bg="#3b0a12", highlightbackground="#f59e0b", highlightthickness=2)
                 canvas.create_oval(24, 11, 54, 41, fill="#78350f", outline="#f59e0b", width=1)
                 canvas.create_text(39, 26, text="!", fill="#fef08a", font=F(16, True))
                 canvas.create_text(145, 26, text=err_txt, fill="#fef08a", font=F(12, True))
-            canvas.create_rectangle(260, 14, 318, 38, fill="#1e293b",
-                                    outline="#38bdf8" if cur_lang == "auto" else "#475569", width=1)
-            canvas.create_text(289, 26, text=lang_labels.get(cur_lang, "AUTO"), fill="#f8fafc", font=F(11, True))
-            canvas.create_oval(328, 15, 350, 37, fill="#1e293b", outline="#334155", width=1)
-            canvas.create_text(339, 26, text="\u2715", fill="#94a3b8", font=F(12, True))
+            canvas.create_rectangle(260, 14, 318, 38, fill="#1f0d16",
+                                    outline="#f43f5e" if cur_lang == "auto" else "#64748b", width=1)
+            canvas.create_text(289, 26, text=lang_labels.get(cur_lang, "AUTO"), fill="#fff1f2", font=F(11, True))
+            canvas.create_oval(328, 15, 350, 37, fill="#1f0d16", outline="#4c1d2e", width=1)
+            canvas.create_text(339, 26, text="\u2715", fill="#fda4af", font=F(12, True))
 
         def handle_commands() -> None:
             while True:
@@ -3193,9 +3204,23 @@ def _native_flowbar_ui_worker() -> None:
                 except Exception:
                     pass
 
+        # Launch Full-Screen Crimson Edge Glow + Bottom Liquid Aurora Wave HUD
+        crimson_hud_inst = None
+        try:
+            from crimson_hud import CrimsonAuroraHUD
+            crimson_hud_inst = CrimsonAuroraHUD(
+                state_provider=lambda: FLOWBAR_STATE,
+                on_stop_click=stop_native_flowbar_recording,
+            )
+            crimson_hud_inst.start()
+        except Exception as hud_err:
+            logger.warning("[CrimsonHUD] Failed to initialize overlay: %s", hud_err)
+
         root.after(50, refresh_ui)
         print(f"[FlowBar] Window created at ({pos_x},{pos_y}) size {bar_w}x{bar_h}")
         root.mainloop()
+        if crimson_hud_inst is not None:
+            crimson_hud_inst.stop()
     except Exception as e:
         import traceback
         FLOWBAR_STATE["ui_error"] = f"{type(e).__name__}: {e}"[:200]

@@ -32,7 +32,7 @@ Write-Host "[2/5] Verifying bundled standalone Python runtime..." -ForegroundCol
 if (-not (Test-Path "runtime\python.exe")) {
     python build_standalone_runtime.py
 }
-& "runtime\python.exe" -c "import fastapi, uvicorn, numpy, soundfile, edge_tts, speech_recognition, pystray, PIL, tkinter, dsp_compat, voice_core, voice_dsp, tts_server; print('RUNTIME_VERIFIED_OK')"
+& "runtime\python.exe" -c "import fastapi, uvicorn, numpy, soundfile, edge_tts, speech_recognition, pystray, PIL, tkinter, dsp_compat, crimson_hud, voice_core, voice_dsp, tts_server; print('RUNTIME_VERIFIED_OK')"
 if ($LASTEXITCODE -ne 0) { throw "Standalone runtime verification failed." }
 
 # 3. Locate Inno Setup 6 compiler
@@ -64,7 +64,7 @@ New-Item -ItemType Directory -Path $distDir -Force | Out-Null
 
 $coreFiles = @(
     "Install-VOICE.bat", "Start-VOICE.bat", "Uninstall-VOICE.bat", "Diagnose-VOICE.bat",
-    "make-shortcut.ps1", "dsp_compat.py", "tts_server.py", "voice_core.py", "voice_dsp.py",
+    "make-shortcut.ps1", "dsp_compat.py", "crimson_hud.py", "tts_server.py", "voice_core.py", "voice_dsp.py",
     "mongolian_grammar.py", "voice_cloning.py", "audio_separator.py", "karaoke_ass.py",
     "auto_updater.py", "diagnose_flowbar.py",
     "requirements.txt", "requirements-tray.txt", "requirements-offline.txt",
