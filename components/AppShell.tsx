@@ -1791,6 +1791,7 @@ export function SettingsPanel() {
   const [historyClearedMsg, setHistoryClearedMsg] = useState("");
   const [checkingUpdate, setCheckingUpdate] = useState(false);
   const [updateStatusMsg, setUpdateStatusMsg] = useState("");
+  const [activeTab, setActiveTab] = useState<"general" | "audio" | "writing" | "vocab" | "system">("general");
   const micStreamRef = useRef<MediaStream | null>(null);
   const audioCtxRef = useRef<AudioContext | null>(null);
   const animFrameRef = useRef<number | null>(null);
@@ -1934,275 +1935,429 @@ export function SettingsPanel() {
     </label>
   );
 
+  const settingsTabs = [
+    { id: "general", icon: "✨", label: "Ерөнхий & HUD" },
+    { id: "audio", icon: "🎤", label: "Микрофон & AI" },
+    { id: "writing", icon: "✍️", label: "Ухаалаг бичвэр" },
+    { id: "vocab", icon: "📚", label: "Толь & Товчлол" },
+    { id: "system", icon: "🔒", label: "Нууцлал & Систем" },
+  ] as const;
+
+  const hudThemes = [
+    { id: "crimson", label: "Улаан Рубин", grad: "linear-gradient(135deg, #ff1744, #ff6b8b)", glow: "rgba(255, 23, 68, 0.45)" },
+    { id: "azure", label: "Цэнхэр Неон", grad: "linear-gradient(135deg, #00b4ff, #00e5ff)", glow: "rgba(0, 180, 255, 0.45)" },
+    { id: "emerald", label: "Ногоон Маргад", grad: "linear-gradient(135deg, #10b981, #34d399)", glow: "rgba(16, 185, 129, 0.45)" },
+    { id: "violet", label: "Нил Ягаан", grad: "linear-gradient(135deg, #9333ea, #e879f9)", glow: "rgba(147, 51, 234, 0.45)" },
+    { id: "obsidian", label: "Хар Мөнгөлөг", grad: "linear-gradient(135deg, #475569, #e2e8f0)", glow: "rgba(203, 213, 225, 0.4)" },
+  ] as const;
+
   return (
-    <div className="settings-grid">
-      {/* Desktop Mode / VOICE Capsule */}
-      <section className="settings">
-        <h2>VOICE Капсул & Шууд бичих (Desktop Flow)</h2>
-        <p>Word, Chrome, Facebook, Telegram гэх мэт дурын цонхон дээр шууд ярьж бичих тохиргоо.</p>
-
-        <div style={{ background: "var(--subtle)", padding: "14px", borderRadius: "14px", fontSize: "12px", lineHeight: 1.65, marginBottom: "14px", border: "1px solid var(--border)" }}>
-          <div><b>1. Курсороо байрлуулах:</b> Бичих гэж буй програмынхаа (Word, Chrome, Telegram) текст бичих нүдэн дээр дарна.</div>
-          <div style={{ marginTop: "4px" }}>
-            <b>2. Ярьж эхлэх:</b> Гар дээрээ <kbd>F8</kbd> эсвэл <kbd>Ctrl</kbd> + <kbd>Alt</kbd> дарна (эсвэл баруун доод хөвөх <b>VOICE Капсул</b> дээр дарна).
-          </div>
-          <div style={{ marginTop: "4px" }}>
-            <b>3. Шууд бичигдэх:</b> Ярьж дуусмагц таны курсор байрласан цонхонд текст автоматаар шууд бичигдэнэ!
-          </div>
-        </div>
-
-        <div style={{ display: "flex", gap: "10px", flexWrap: "wrap", marginBottom: "14px" }}>
-          <button type="button" onClick={toggleFlowBar} className="btn-primary">
-            <FlowBarIcon width={16} height={16} />
-            <span>
-              {flowbarStatus.visible ? "Хөвөгч Капсул нуух" : "Хөвөгч Капсул харуулах"}
-            </span>
-          </button>
-
-          <button type="button" onClick={triggerFlowBarRecording} className="btn-secondary">
-            <MicIcon width={15} height={15} />
-            <span>
-              {flowbarStatus.status === "recording" ? "Бичлэг зогсоох" : "Шууд ярьж шалгах"}
-            </span>
-          </button>
-
+    <div className="st-shell">
+      {/* Clean 5-Category Segmented Tab Bar */}
+      <div className="st-tabs" role="tablist" aria-label="Тохиргооны ангилал">
+        {settingsTabs.map((t) => (
           <button
+            key={t.id}
             type="button"
-            onClick={resetFlowBarPosition}
-            className="btn-secondary"
-            style={{ fontSize: "12px", padding: "8px 14px" }}
+            role="tab"
+            aria-selected={activeTab === t.id}
+            className={activeTab === t.id ? "st-tab active" : "st-tab"}
+            onClick={() => setActiveTab(t.id)}
           >
-            <span>📍 Капсул байрлал сэргээх</span>
+            <span>{t.icon}</span>
+            <span>{t.label}</span>
           </button>
-        </div>
+        ))}
+      </div>
 
-        <div>
-          <label style={{ display: "block", fontSize: "13px", fontWeight: 600, marginBottom: "6px" }}>
-            Шууд ярих үндсэн товчлуур (Shortcut):
-          </label>
-          <select
-            value={settings.desktopHotkey || "f8"}
-            onChange={(e) => update("desktopHotkey", e.target.value)}
-            style={{
-              width: "100%",
-              padding: "8px 12px",
-              borderRadius: "10px",
-              background: "var(--card)",
-              color: "var(--foreground)",
-              border: "1px solid var(--border)",
-              fontSize: "13px",
-            }}
-          >
-            <option value="f8">F8 (Санал болгох — Chrome Omnibox, Word, Notepad-д 100% найдвартай)</option>
-            <option value="right_ctrl">Баруун Ctrl (Right Ctrl — нэг гараар дарахад хамгийн эвтэйхэн)</option>
-            <option value="ctrl_alt">Ctrl + Alt (Хосолсон товчлуур)</option>
-            <option value="ctrl_shift">Ctrl + Shift</option>
-            <option value="alt_shift">Alt + Shift</option>
-            <option value="ctrl_space">Ctrl + Space</option>
-            <option value="f9">F9</option>
-            <option value="f10">F10</option>
-            <option value="f2">F2</option>
-            <option value="f4">F4</option>
-          </select>
-          <small style={{ display: "block", color: "var(--muted)", fontSize: "11px", marginTop: "4px" }}>
-            Санамж: F8 болон Ctrl+Alt товчлуурууд аль аль нь байнга идэвхтэй ажиллана.
-          </small>
-        </div>
-
-        <div style={{ marginTop: "16px" }}>
-          <label style={{ display: "block", fontSize: "13px", fontWeight: 600, marginBottom: "8px" }}>
-            🎨 Phantom Wave HUD Өнгөний Загвар (5 төрөл):
-          </label>
-          <div
-            style={{
-              display: "grid",
-              gridTemplateColumns: "repeat(auto-fit, minmax(120px, 1fr))",
-              gap: "8px",
-            }}
-          >
-            {(
-              [
-                {
-                  id: "crimson",
-                  label: "Улаан Рубин",
-                  grad: "linear-gradient(135deg, #ff1744, #ff6b8b)",
-                  glow: "rgba(255, 23, 68, 0.45)",
-                },
-                {
-                  id: "azure",
-                  label: "Цэнхэр Неон",
-                  grad: "linear-gradient(135deg, #00b4ff, #00e5ff)",
-                  glow: "rgba(0, 180, 255, 0.45)",
-                },
-                {
-                  id: "emerald",
-                  label: "Ногоон Маргад",
-                  grad: "linear-gradient(135deg, #10b981, #34d399)",
-                  glow: "rgba(16, 185, 129, 0.45)",
-                },
-                {
-                  id: "violet",
-                  label: "Нил Ягаан",
-                  grad: "linear-gradient(135deg, #9333ea, #e879f9)",
-                  glow: "rgba(147, 51, 234, 0.45)",
-                },
-                {
-                  id: "obsidian",
-                  label: "Хар Мөнгөлөг",
-                  grad: "linear-gradient(135deg, #1e293b, #e2e8f0)",
-                  glow: "rgba(203, 213, 225, 0.4)",
-                },
-              ] as const
-            ).map((th) => {
-              const active = (settings.hudTheme || "crimson") === th.id;
-              return (
-                <button
-                  key={th.id}
-                  type="button"
-                  onClick={() => update("hudTheme", th.id)}
-                  style={{
-                    display: "flex",
-                    alignItems: "center",
-                    gap: "8px",
-                    padding: "9px 11px",
-                    borderRadius: "12px",
-                    border: active ? "1.5px solid #ffffff" : "1px solid var(--border)",
-                    background: active ? "rgba(255,255,255,0.08)" : "var(--card)",
-                    boxShadow: active ? `0 0 14px ${th.glow}` : "none",
-                    color: "var(--foreground)",
-                    fontSize: "12px",
-                    fontWeight: active ? 700 : 500,
-                    cursor: "pointer",
-                    transition: "all 0.18s ease",
-                  }}
-                >
-                  <span
-                    style={{
-                      width: "16px",
-                      height: "16px",
-                      borderRadius: "50%",
-                      background: th.grad,
-                      boxShadow: `0 0 8px ${th.glow}`,
-                      flexShrink: 0,
-                    }}
-                  />
-                  <span style={{ whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>
-                    {th.label}
-                  </span>
+      {/* TAB 1: GENERAL & PHANTOM WAVE HUD */}
+      {activeTab === "general" && (
+        <div className="st-stack">
+          <section className="st-card">
+            <div className="st-card-head">
+              <div>
+                <h2>Шууд бичих товчлуур & Phantom HUD</h2>
+                <p>Word, Chrome, Telegram зэрэг дурын програм дээр курсор тавиад шууд ярьж бичих үндсэн тохиргоо.</p>
+              </div>
+              <div className="st-quick-actions">
+                <button type="button" onClick={triggerFlowBarRecording} className="btn-primary" style={{ fontSize: "12px", padding: "8px 14px" }}>
+                  <MicIcon width={14} height={14} />
+                  <span>{flowbarStatus.status === "recording" ? "Зогсоох" : "Шалгах"}</span>
                 </button>
-              );
-            })}
-          </div>
-          <small style={{ display: "block", color: "var(--muted)", fontSize: "11px", marginTop: "6px" }}>
-            Сонгомогц дэлгэцийн Aurora долгион болон хүрээний туяа шууд солигдоно (апп дахин асаах шаардлагагүй).
-          </small>
-        </div>
-
-        <div style={{ marginTop: "14px" }}>
-          <Toggle
-            k="autoInsertText"
-            label="Auto-insert text (Шууд бичих)"
-            description="Яриаг таньмагц идэвхтэй цонхонд автоматаар буулгах."
-          />
-          <Toggle
-            k="soundCues"
-            label="Дуут дохио (Audio Feedback)"
-            description="Бичлэг эхлэх болон дуусахад тааламжтай дуут дохио өгөх."
-          />
-          <Toggle
-            k="startWithWindows"
-            label="Windows асахад автоматаар эхлэх"
-            description="Компьютер асмагц VOICE Капсул цаанаа бэлэн ажиллаж эхэлнэ."
-          />
-        </div>
-      </section>
-
-      {/* Smart Writing & Voice Actions */}
-      <section className="settings">
-        <h2>Ухаалаг Текст & Дуут Командууд</h2>
-        <p>Яриаг цэгцтэй найруулга бүхий мэргэжлийн бичвэр болгох ухаалаг шүүлтүүрүүд.</p>
-
-        <Toggle
-          k="voiceActions"
-          label="Дуут тушаалууд (Voice-to-Action)"
-          description="'Шинэ мөр', 'Цэг', 'Таслал', 'Хашилт', 'Асуултын тэмдэг' гэж хэлэхэд автоматаар тэмдэгт болгон буулгах."
-        />
-        <Toggle
-          k="fillerWordCleaner"
-          label="Сул үг автоматаар цэвэрлэх"
-          description="Яриан дахь 'нөгөө', 'аан', 'тиймээ', 'ер нь бол', 'юу л даа' гэх мэт илүүц сул үгсийг арилгах."
-        />
-        <Toggle
-          k="numberNormalization"
-          label="Монгол тоог автоматаар цифр болгох"
-          description="'хоёр мянга хорин зургаа' -> '2026', 'ерэн таван хувь' -> '95%' гэж шууд хөрвүүлэх."
-        />
-        <Toggle
-          k="autoPunctuation"
-          label="Өгүүлбэр, цэг тэмдэг автоматаар янзлах"
-          description="Эхний үсгийг томруулж, өгүүлбэрийн төгсгөлд цэг/асуултын тэмдэг тавих."
-        />
-        <Toggle
-          k="noiseGate"
-          label="Арын чимээ шүүгч (Noise Gate)"
-          description="Амьсгаа болон өрөөний арын сул шуугианыг таслах шүүлтүүр."
-        />
-        <Toggle
-          k="autoCorrection"
-          label="Зөв бичгийн дүрэм (Spellcheck)"
-          description="Бичвэр бэлэн болмогц зөв бичгийн алдааг шалгаж санал болгох."
-        />
-        <Toggle
-          k="techTermsNormalization"
-          label="Технологийн нэрсийг латинаар үлдээх"
-          description="'фэйсбүүк' ➔ 'Facebook', 'зуум' ➔ 'Zoom', 'пидиэф' ➔ 'PDF', 'гитхаб' ➔ 'GitHub' гэх мэт түгээмэл нэрсийг зөв латинаар буулгах."
-        />
-      </section>
-
-      {/* Custom Voice Snippets */}
-      <section className="settings">
-        <h2>Дуут Товчлолууд & Хурдан Текст (Voice Snippets)</h2>
-        <p>
-          Түлхүүр үг хэлэхэд автоматаар таны тохируулсан урт бичвэр, имэйл, дансны дугаар болгон хувиргах ухаалаг товчлол.
-        </p>
-
-        <Toggle
-          k="customSnippets"
-          label="Дуут товчлолууд ашиглах"
-          description="Яриа дунд тохируулсан үг сонсогдвол шууд бүтэн бичвэрээр нь орлуулна."
-        />
-
-        <div style={{ marginTop: "14px" }}>
-          <label style={{ display: "block", fontSize: "12px", fontWeight: 600, marginBottom: "8px" }}>
-            Бүртгэлтэй дуут товчлолууд ({Object.keys(settings.snippets || {}).length}):
-          </label>
-
-          {Object.keys(settings.snippets || {}).length === 0 ? (
-            <div style={{ fontSize: "12px", color: "var(--muted)", padding: "10px", background: "var(--subtle)", borderRadius: "8px", border: "1px dashed var(--border)" }}>
-              Одоогоор бүртгэлтэй товчлол алга байна. Доорх талбараар шинээр нэмнэ үү.
+                <button type="button" onClick={toggleFlowBar} className="btn-secondary" style={{ fontSize: "12px", padding: "8px 12px" }}>
+                  <FlowBarIcon width={14} height={14} />
+                  <span>{flowbarStatus.visible ? "HUD: Асаалттай" : "HUD: Унтарсан"}</span>
+                </button>
+              </div>
             </div>
-          ) : (
-            <div style={{ display: "flex", flexDirection: "column", gap: "6px" }}>
-              {Object.entries(settings.snippets || {}).map(([trigger, replacement]) => (
+
+            <div className="st-field">
+              <label htmlFor="st-hotkey">Шууд ярих үндсэн товчлуур (Shortcut)</label>
+              <select
+                id="st-hotkey"
+                className="st-select"
+                value={settings.desktopHotkey || "f8"}
+                onChange={(e) => update("desktopHotkey", e.target.value)}
+              >
+                <option value="f8">F8 (Санал болгох — Chrome, Word, Notepad-д 100% найдвартай)</option>
+                <option value="right_ctrl">Баруун Ctrl (Right Ctrl — нэг гараар дарахад хамгийн эвтэйхэн)</option>
+                <option value="ctrl_alt">Ctrl + Alt (Хосолсон товчлуур)</option>
+                <option value="ctrl_shift">Ctrl + Shift</option>
+                <option value="alt_shift">Alt + Shift</option>
+                <option value="ctrl_space">Ctrl + Space</option>
+                <option value="f9">F9</option>
+                <option value="f10">F10</option>
+                <option value="f2">F2</option>
+                <option value="f4">F4</option>
+              </select>
+              <small>Нэг дарж эхлүүлэх эсвэл дарж бариад ярихад аль алинаар нь ажиллана.</small>
+            </div>
+
+            <div className="st-field">
+              <label>🎨 Phantom Wave HUD өнгөний загвар (5 төрөл)</label>
+              <div className="st-theme-grid">
+                {hudThemes.map((th) => {
+                  const active = (settings.hudTheme || "crimson") === th.id;
+                  return (
+                    <button
+                      key={th.id}
+                      type="button"
+                      className={active ? "st-hud-chip active" : "st-hud-chip"}
+                      style={{ boxShadow: active ? `0 0 16px -2px ${th.glow}` : undefined }}
+                      onClick={() => update("hudTheme", th.id)}
+                    >
+                      <span className="st-hud-dot" style={{ background: th.grad, boxShadow: `0 0 8px ${th.glow}` }} />
+                      <span>{th.label}</span>
+                    </button>
+                  );
+                })}
+              </div>
+              <small>Сонгомогц дэлгэцийн 4 захын туяа болон доод Aurora долгион тэр дороо солигдоно.</small>
+            </div>
+          </section>
+
+          <section className="st-card">
+            <div className="st-card-head">
+              <div>
+                <h2>Харагдац ба Үйлдлийн горим</h2>
+                <p>Аппын өнгөний сэдэв болон Windows-тэй хамт асах тохиргоонууд.</p>
+              </div>
+            </div>
+
+            <div className="st-field">
+              <label>Аппын өнгөний сэдэв</label>
+              <div className="themes">
+                {themes.map((x) => (
+                  <button
+                    key={x.value}
+                    type="button"
+                    className={settings.theme === x.value ? "selected" : ""}
+                    onClick={() => update("theme", x.value)}
+                  >
+                    {x.label}
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            <div className="st-toggles">
+              <Toggle
+                k="autoInsertText"
+                label="Шууд буулгах (Auto-insert text)"
+                description="Яриаг таньмагц идэвхтэй цонхны курсор дээр автоматаар бичих."
+              />
+              <Toggle
+                k="soundCues"
+                label="Дуут дохио (Audio Feedback)"
+                description="Бичлэг эхлэх болон дуусахад зөөлөн дуут дохио өгөх."
+              />
+              <Toggle
+                k="startWithWindows"
+                label="Windows асахад автоматаар эхлэх"
+                description="Компьютер асмагц VOICE цаанаа бэлэн ажиллаж эхэлнэ."
+              />
+            </div>
+          </section>
+        </div>
+      )}
+
+      {/* TAB 2: MICROPHONE & STT ENGINE */}
+      {activeTab === "audio" && (
+        <div className="st-stack">
+          <section className="st-card">
+            <div className="st-card-head">
+              <div>
+                <h2>Микрофон ба Дууны түвшин</h2>
+                <p>Ашиглах микрофоноо сонгоод амьд дууны түвшнээ шалгана уу.</p>
+              </div>
+              <button
+                type="button"
+                onClick={startMicTest}
+                className={isTestingMic ? "btn-danger" : "btn-secondary"}
+                style={{ fontSize: "12px", padding: "7px 13px" }}
+              >
+                {isTestingMic ? "⏹️ Шалгалт зогсоох" : "🎤 Микрофон шалгах"}
+              </button>
+            </div>
+
+            <div className="st-field">
+              <label htmlFor="st-mic">Микрофон төхөөрөмж</label>
+              <select
+                id="st-mic"
+                className="st-select"
+                value={settings.selectedAudioDevice}
+                onChange={(e) => update("selectedAudioDevice", e.target.value)}
+              >
+                <option value="">Default Microphone (Анхдагч систем)</option>
+                {audioDevices.map((d) => (
+                  <option key={d.deviceId} value={d.deviceId}>
+                    {d.label || `Microphone (${d.deviceId.slice(0, 6)}...)`}
+                  </option>
+                ))}
+              </select>
+            </div>
+
+            <div className="st-meter-box">
+              <div className="st-meter-track">
                 <div
-                  key={trigger}
+                  className="st-meter-fill"
                   style={{
-                    display: "flex",
-                    alignItems: "center",
-                    justifyContent: "space-between",
-                    background: "var(--subtle)",
-                    padding: "8px 12px",
-                    borderRadius: "8px",
-                    border: "1px solid var(--border)",
-                    fontSize: "12px",
+                    width: `${micVolume}%`,
+                    background: micVolume > 75 ? "#ef4444" : micVolume > 35 ? "#10b981" : "#3b82f6",
                   }}
+                />
+              </div>
+              <div className="st-meter-meta">
+                <span>{isTestingMic ? (micVolume > 8 ? "🟢 Дуу тод мэдрэгдэж байна" : "⚪ Чимээгүй байна...") : "«Микрофон шалгах» дээр дарж туршина уу"}</span>
+                <b>{micVolume}%</b>
+              </div>
+              {micTestError && <div className="st-err">{micTestError}</div>}
+            </div>
+          </section>
+
+          <section className="st-card">
+            <div className="st-card-head">
+              <div>
+                <h2>Яриа таних хөдөлгүүр (STT) & Техник хангамж</h2>
+                <p>Хурдан онлайн танилт болон оффлайн локал Whisper загварын сонголт.</p>
+              </div>
+            </div>
+
+            <div className="option-list">
+              {sttEngines.map((x) => (
+                <label className="radio" key={x.value}>
+                  <input
+                    type="radio"
+                    name="stt_engine"
+                    checked={settings.sttEngine === x.value}
+                    onChange={() => update("sttEngine", x.value)}
+                  />
+                  <span>
+                    <b>{x.label}</b>
+                    <small>{x.description}</small>
+                  </span>
+                </label>
+              ))}
+            </div>
+
+            {settings.sttEngine === "whisper" && (
+              <div className="st-subbox">
+                <label htmlFor="st-wmodel">Локал Whisper AI загварын хэмжээ</label>
+                <select
+                  id="st-wmodel"
+                  className="st-select"
+                  value={settings.whisperModel || "small"}
+                  onChange={(e) => update("whisperModel", e.target.value)}
                 >
-                  <div style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", marginRight: "10px" }}>
-                    <span style={{ color: "var(--accent)", fontWeight: 600 }}>&ldquo;{trigger}&rdquo;</span>
-                    <span style={{ margin: "0 8px", color: "var(--muted)" }}>➔</span>
-                    <span style={{ fontFamily: "monospace", color: "var(--foreground)" }}>{replacement}</span>
+                  <option value="tiny">Tiny (75 MB — Хамгийн хурдан, суусан)</option>
+                  <option value="base">Base (142 MB — Хөнгөн оффлайн)</option>
+                  <option value="small-q5_0">Small Quantized (175 MB — Санал болгох)</option>
+                  <option value="small">Small (466 MB — Тэнцвэртэй)</option>
+                  <option value="medium">Medium (1.5 GB — Өндөр чанар)</option>
+                  <option value="large-v3-turbo">Large-v3 Turbo (1.6 GB — Хамгийн нарийн)</option>
+                </select>
+              </div>
+            )}
+
+            {settings.sttEngine === "chimege" && (
+              <div className="st-subbox">
+                <label htmlFor="st-chimege">Chimege API Token</label>
+                <input
+                  id="st-chimege"
+                  type="password"
+                  className="st-input"
+                  placeholder="Chimege API токен оруулна уу"
+                  value={settings.chimegeToken || ""}
+                  onChange={(e) => update("chimegeToken", e.target.value)}
+                />
+              </div>
+            )}
+
+            <div className="st-hw-banner">
+              {hardwareInfo?.has_gpu ? (
+                hardwareInfo.cuda_binary_available ? (
+                  <span>⚡ <b>{hardwareInfo.gpu_name}</b> • CUDA идэвхтэй ({(hardwareInfo.vram_mb / 1024).toFixed(1)} GB VRAM)</span>
+                ) : (
+                  <span>💻 <b>{hardwareInfo.gpu_name}</b> илэрсэн • CPU AVX2 горим ({settings.cpuThreads || 6} threads)</span>
+                )
+              ) : (
+                <span>💻 CPU AVX2 тооцооллын горим ({settings.cpuThreads || 6} threads)</span>
+              )}
+              <select
+                className="st-select-mini"
+                value={settings.cpuThreads || 6}
+                onChange={(e) => update("cpuThreads", Number(e.target.value))}
+                aria-label="CPU Threads"
+              >
+                <option value={2}>2 Threads</option>
+                <option value={4}>4 Threads</option>
+                <option value={6}>6 Threads</option>
+                <option value={8}>8 Threads</option>
+                <option value={12}>12 Threads</option>
+                <option value={16}>16 Threads</option>
+              </select>
+            </div>
+
+            <div className="st-toggles" style={{ marginTop: "10px" }}>
+              <Toggle
+                k="useGpu"
+                label="GPU хурдасгуур (CUDA) ашиглах"
+                description="Дэмжигдэх үед NVIDIA GPU-ээр локал Whisper тооцооллыг хурдасгана."
+              />
+            </div>
+          </section>
+        </div>
+      )}
+
+      {/* TAB 3: SMART WRITING & GRAMMAR */}
+      {activeTab === "writing" && (
+        <div className="st-stack">
+          <section className="st-card">
+            <div className="st-card-head">
+              <div>
+                <h2>Ухаалаг бичвэр & Монгол хэлний шүүлтүүр</h2>
+                <p>Яриаг цэгцтэй, алдаагүй, албан бичгийн түвшний текст болгон цэвэрлэх тохиргоонууд.</p>
+              </div>
+            </div>
+
+            <div className="st-toggles">
+              <Toggle
+                k="mongolianGrammar"
+                label="Монгол хэлний ухаалаг дүрэм & залгавар"
+                description="Тасарсан нөхцөлийг зөв залгах («Улаанбаатар т» ➔ «Улаанбаатарт»), эгшиг зохицуулах."
+              />
+              <Toggle
+                k="voiceActions"
+                label="Дуут тушаалууд (Voice-to-Action)"
+                description="«Шинэ мөр», «Цэг», «Таслал», «Асуултын тэмдэг» гэж хэлэхэд тэмдэгт болгон буулгах."
+              />
+              <Toggle
+                k="fillerWordCleaner"
+                label="Сул үг автоматаар цэвэрлэх"
+                description="«нөгөө», «аан», «тиймээ», «ер нь бол» гэх мэт илүүц сул үгсийг арилгах."
+              />
+              <Toggle
+                k="numberNormalization"
+                label="Монгол тоог цифр болгох"
+                description="«хоёр мянга хорин зургаа» ➔ «2026», «ерэн таван хувь» ➔ «95%»."
+              />
+              <Toggle
+                k="autoPunctuation"
+                label="Том үсэг ба цэг тэмдэг автоматаар янзлах"
+                description="Өгүүлбэрийн эхний үсгийг томруулж, төгсгөлийн тэмдгийг зөв тавих."
+              />
+              <Toggle
+                k="techTermsNormalization"
+                label="Технологийн нэрсийг латинаар үлдээх"
+                description="«фэйсбүүк» ➔ Facebook, «зуум» ➔ Zoom, «гитхаб» ➔ GitHub."
+              />
+              <Toggle
+                k="noiseGate"
+                label="Арын чимээ шүүгч (Noise Gate)"
+                description="Амьсгаа болон өрөөний арын сул шуугианыг шүүж цэвэрлэх."
+              />
+              <Toggle
+                k="autoCorrection"
+                label="Зөв бичгийн дүрэм шалгах (Spellcheck)"
+                description="Бичвэр бэлэн болмогц зөв бичгийн алдааг шалгаж санал болгох."
+              />
+            </div>
+          </section>
+        </div>
+      )}
+
+      {/* TAB 4: CUSTOM VOCABULARY & VOICE SNIPPETS */}
+      {activeTab === "vocab" && (
+        <div className="st-stack">
+          <section className="st-card">
+            <div className="st-card-head">
+              <div>
+                <h2>Хувийн толь бичиг ({(settings.customVocabulary || []).length})</h2>
+                <p>Хүний нэр, байгууллага, мэргэжлийн нэр томьёог бүртгэснээр илүү нарийн танина.</p>
+              </div>
+            </div>
+
+            <div className="st-chips">
+              {(settings.customVocabulary || []).map((word) => (
+                <span key={word} className="st-chip">
+                  <span>{word}</span>
+                  <button type="button" onClick={() => handleRemoveVocabWord(word)} title="Устгах">×</button>
+                </span>
+              ))}
+              {(settings.customVocabulary || []).length === 0 && (
+                <span className="st-empty-hint">Одоогоор бүртгэгдсэн үг алга.</span>
+              )}
+            </div>
+
+            <div className="st-inline-form">
+              <input
+                type="text"
+                className="st-input"
+                placeholder="Шинэ үг нэмэх (жнь: Оюутолгой, ШУТИС, VoiceApp)"
+                value={newVocabWord}
+                onChange={(e) => {
+                  setNewVocabWord(e.target.value);
+                  if (vocabError) setVocabError("");
+                }}
+                onKeyDown={(e) => {
+                  if (e.key === "Enter") {
+                    e.preventDefault();
+                    handleAddVocabWord();
+                  }
+                }}
+              />
+              <button type="button" onClick={handleAddVocabWord} className="btn-primary" style={{ fontSize: "12px", padding: "9px 16px" }}>
+                + Нэмэх
+              </button>
+            </div>
+            {vocabError && <div className="st-err">⚠️ {vocabError}</div>}
+          </section>
+
+          <section className="st-card">
+            <div className="st-card-head">
+              <div>
+                <h2>Дуут товчлолууд ({Object.keys(settings.snippets || {}).length})</h2>
+                <p>Түлхүүр үг хэлэхэд таны имэйл, утас, дансны дугаарыг автоматаар бүтнээр нь бичнэ.</p>
+              </div>
+            </div>
+
+            <div className="st-toggles" style={{ marginBottom: "14px" }}>
+              <Toggle
+                k="customSnippets"
+                label="Дуут товчлолууд идэвхжүүлэх"
+                description="Жнь: «миний имэйл» гэж хэлэхэд автоматаар имэйл хаяг бууна."
+              />
+            </div>
+
+            <div className="st-snippet-list">
+              {Object.entries(settings.snippets || {}).map(([trigger, replacement]) => (
+                <div key={trigger} className="st-snippet-row">
+                  <div className="st-snippet-text">
+                    <b>&ldquo;{trigger}&rdquo;</b>
+                    <span>➔</span>
+                    <code>{replacement}</code>
                   </div>
-                  <div style={{ display: "flex", gap: "6px", flexShrink: 0 }}>
+                  <div className="st-snippet-btns">
                     <button
                       type="button"
                       onClick={() => {
@@ -2210,7 +2365,7 @@ export function SettingsPanel() {
                         setNewReplacement(replacement);
                       }}
                       className="btn-secondary"
-                      style={{ padding: "4px 8px", fontSize: "11px" }}
+                      style={{ padding: "5px 8px" }}
                       title="Засах"
                     >
                       <EditIcon width={12} height={12} />
@@ -2219,7 +2374,7 @@ export function SettingsPanel() {
                       type="button"
                       onClick={() => handleRemoveSnippet(trigger)}
                       className="btn-danger"
-                      style={{ padding: "4px 8px", fontSize: "11px" }}
+                      style={{ padding: "5px 8px" }}
                       title="Устгах"
                     >
                       <TrashIcon width={12} height={12} />
@@ -2227,580 +2382,161 @@ export function SettingsPanel() {
                   </div>
                 </div>
               ))}
-            </div>
-          )}
-
-          {Object.keys(settings.snippets || {}).length === 0 && (
-            <div style={{ marginTop: "8px" }}>
-              <button
-                type="button"
-                onClick={() => {
-                  update("snippets", {
-                    "миний имэйл": "tuvshoo@gmail.com",
-                    "миний утас": "+976 99112233",
-                    "данс": "2815108795",
-                  });
-                }}
-                className="btn-secondary"
-                style={{ fontSize: "11px", padding: "4px 10px" }}
-              >
-                Үндсэн 3 товчлолыг сэргээх (Имэйл, Утас, Данс)
-              </button>
-            </div>
-          )}
-
-          <div style={{ display: "flex", gap: "8px", marginTop: "12px", flexWrap: "wrap" }}>
-            <input
-              type="text"
-              placeholder="Дуудах үг (жнь: миний данс)"
-              value={newTrigger}
-              onChange={(e) => setNewTrigger(e.target.value)}
-              style={{
-                flex: "1 1 140px",
-                padding: "8px 10px",
-                borderRadius: "8px",
-                border: "1px solid var(--border)",
-                background: "var(--card)",
-                fontSize: "12px",
-                color: "var(--foreground)",
-              }}
-            />
-            <input
-              type="text"
-              placeholder="Орлох бичвэр (жнь: Хаан банк: 5000xxxxxx)"
-              value={newReplacement}
-              onChange={(e) => setNewReplacement(e.target.value)}
-              onKeyDown={(e) => {
-                if (e.key === "Enter") {
-                  e.preventDefault();
-                  handleAddSnippet();
-                }
-              }}
-              style={{
-                flex: "2 1 200px",
-                padding: "8px 10px",
-                borderRadius: "8px",
-                border: "1px solid var(--border)",
-                background: "var(--card)",
-                fontSize: "12px",
-                color: "var(--foreground)",
-              }}
-            />
-            <button
-              type="button"
-              onClick={handleAddSnippet}
-              className="btn-primary"
-              style={{ fontSize: "12px", padding: "8px 16px" }}
-            >
-              + Нэмэх
-            </button>
-          </div>
-          <small style={{ display: "block", color: "var(--muted)", fontSize: "11px", marginTop: "6px" }}>
-            Жишээ: &ldquo;миний имэйл&rdquo; гэж хэлэхэд автоматаар таны и-мэйл хаяг бичигдэнэ.
-          </small>
-        </div>
-      </section>
-
-      {/* Stage 3: Mongolian Grammar & Custom Vocabulary */}
-      <section className="settings">
-        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "8px" }}>
-          <div>
-            <h2>Монгол хэлний ухаалаг дүрэм & Хувийн толь бичиг</h2>
-            <p>Хүний нэр, байгууллага, нэр томьёог бүртгэж, тасарсан нөхцөлийг зөв холбох систем.</p>
-          </div>
-          <span style={{ fontSize: "11px", padding: "3px 8px", borderRadius: "12px", background: "rgba(16, 185, 129, 0.15)", color: "#10b981", fontWeight: 600 }}>
-            ҮЕ 3 • Идэвхтэй
-          </span>
-        </div>
-
-        <Toggle
-          k="mongolianGrammar"
-          label="Монгол хэлний ухаалаг дүрэм ба залгавар засвар (Morphology & Vowel Harmony)"
-          description="Тасарсан нөхцөлийг зөв залгах (Улаанбаатар т -> Улаанбаатарт), эгшиг зохицуулах, 'дээр', 'дагуу', 'тухай' үгсийг зөв салгах."
-        />
-
-        <div style={{ marginTop: "16px", padding: "14px", background: "var(--subtle)", borderRadius: "12px", border: "1px solid var(--border)" }}>
-          <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "8px" }}>
-            <span style={{ fontSize: "13px", fontWeight: 600 }}>
-              Хувийн толь бичиг (Custom Vocabulary / Biasing):
-            </span>
-            <span style={{ fontSize: "11px", color: "var(--muted)" }}>
-              {(settings.customVocabulary || []).length} үг бүртгэгдсэн • Whisper Prompt-д дамжуулна
-            </span>
-          </div>
-
-          <div style={{ display: "flex", flexWrap: "wrap", gap: "6px", margin: "10px 0" }}>
-            {(settings.customVocabulary || []).map((word) => (
-              <span
-                key={word}
-                style={{
-                  display: "inline-flex",
-                  alignItems: "center",
-                  gap: "6px",
-                  padding: "4px 10px",
-                  background: "var(--card)",
-                  border: "1px solid var(--border)",
-                  borderRadius: "20px",
-                  fontSize: "12px",
-                  color: "var(--foreground)",
-                }}
-              >
-                <span>{word}</span>
-                <button
-                  type="button"
-                  onClick={() => handleRemoveVocabWord(word)}
-                  style={{
-                    background: "none",
-                    border: "none",
-                    color: "var(--muted)",
-                    cursor: "pointer",
-                    padding: "0 2px",
-                    fontSize: "13px",
-                    lineHeight: 1,
-                  }}
-                  title="Устгах"
-                >
-                  ×
-                </button>
-              </span>
-            ))}
-            {(settings.customVocabulary || []).length === 0 && (
-              <span style={{ fontSize: "12px", color: "var(--muted)", fontStyle: "italic" }}>
-                Одоогоор хувийн үг бүртгэгдээгүй байна.
-              </span>
-            )}
-          </div>
-
-          <div style={{ display: "flex", gap: "8px", marginTop: "10px" }}>
-            <input
-              type="text"
-              placeholder="Шинэ үг, нэр томьёо (жнь: Оюутолгой, ШУТИС, VoiceApp)"
-              value={newVocabWord}
-              onChange={(e) => {
-                setNewVocabWord(e.target.value);
-                if (vocabError) setVocabError("");
-              }}
-              onKeyDown={(e) => {
-                if (e.key === "Enter") {
-                  e.preventDefault();
-                  handleAddVocabWord();
-                }
-              }}
-              style={{
-                flex: 1,
-                padding: "8px 10px",
-                borderRadius: "8px",
-                border: "1px solid var(--border)",
-                background: "var(--card)",
-                fontSize: "12px",
-                color: "var(--foreground)",
-              }}
-            />
-            <button
-              type="button"
-              onClick={handleAddVocabWord}
-              className="btn-primary"
-              style={{ fontSize: "12px", padding: "8px 16px" }}
-            >
-              + Нэмэх
-            </button>
-          </div>
-          {vocabError && (
-            <div style={{ color: "#ef4444", fontSize: "11px", marginTop: "6px" }}>
-              ⚠️ {vocabError}
-            </div>
-          )}
-          <small style={{ display: "block", color: "var(--muted)", fontSize: "11px", marginTop: "6px" }}>
-            Энд бүртгэгдсэн үгсийг Whisper орон нутгийн загвар (offline initial prompt) хамгийн түрүүнд оновчтой танина.
-          </small>
-        </div>
-      </section>
-
-      {/* STT Engine & Microphone */}
-      <section className="settings">
-        <h2>Яриа таних хөдөлгүүр & Микрофон</h2>
-        <p>Ашиглах микрофон төхөөрөмж болон яриа таних хиймэл оюуны загвар.</p>
-
-        <div style={{ marginBottom: "14px" }}>
-          <label style={{ display: "block", fontSize: "12px", fontWeight: 600, marginBottom: "6px" }}>
-            Микрофон төхөөрөмж:
-          </label>
-          <select
-            value={settings.selectedAudioDevice}
-            onChange={(e) => update("selectedAudioDevice", e.target.value)}
-            style={{ width: "100%", padding: "8px 10px", borderRadius: "8px", background: "var(--card)", color: "var(--foreground)", border: "1px solid var(--border)", fontSize: "13px" }}
-          >
-            <option value="">Default Microphone (Анхдагч систем)</option>
-            {audioDevices.map((d) => (
-              <option key={d.deviceId} value={d.deviceId}>
-                {d.label || `Microphone (${d.deviceId.slice(0, 6)}...)`}
-              </option>
-            ))}
-          </select>
-
-          {/* Live Mic Volume VU-Meter */}
-          <div style={{ marginTop: "10px", padding: "10px 12px", background: "var(--subtle)", borderRadius: "10px", border: "1px solid var(--border)" }}>
-            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "8px" }}>
-              <span style={{ fontSize: "12px", fontWeight: 600 }}>Дууны түвшин (Live Mic Meter):</span>
-              <button
-                type="button"
-                onClick={startMicTest}
-                className={isTestingMic ? "btn-danger" : "btn-secondary"}
-                style={{ fontSize: "11px", padding: "4px 10px" }}
-              >
-                {isTestingMic ? "⏹️ Шалгалтыг зогсоох" : "🎤 Микрофон шалгах"}
-              </button>
-            </div>
-            <div style={{ width: "100%", height: "10px", background: "var(--card)", borderRadius: "5px", overflow: "hidden", border: "1px solid var(--border)" }}>
-              <div
-                style={{
-                  width: `${micVolume}%`,
-                  height: "100%",
-                  background: micVolume > 75 ? "#ef4444" : micVolume > 35 ? "#10b981" : "#3b82f6",
-                  transition: "width 60ms linear",
-                  borderRadius: "5px",
-                }}
-              />
-            </div>
-            <div style={{ display: "flex", justifyContent: "space-between", fontSize: "11px", color: "var(--muted)", marginTop: "4px" }}>
-              <span>{isTestingMic ? (micVolume > 8 ? "🟢 Дуу мэдрэгдэж байна" : "⚪ Чимээгүй...") : "Шалгах товч дээр дарна уу"}</span>
-              <span>{micVolume}%</span>
-            </div>
-            {micTestError && (
-              <div style={{ marginTop: "6px", fontSize: "11px", color: "#f87171" }}>{micTestError}</div>
-            )}
-          </div>
-        </div>
-
-        {/* Hardware & GPU Acceleration Status */}
-        {hardwareInfo?.has_gpu ? (
-          hardwareInfo.cuda_binary_available ? (
-            <div
-              style={{
-                padding: "10px 14px",
-                background: "rgba(16, 185, 129, 0.08)",
-                border: "1px solid rgba(16, 185, 129, 0.3)",
-                borderRadius: "10px",
-                margin: "12px 0",
-                display: "flex",
-                alignItems: "center",
-                gap: "10px",
-              }}
-            >
-              <span style={{ fontSize: "18px" }}>⚡</span>
-              <div>
-                <div style={{ fontSize: "12px", fontWeight: 700, color: "#10b981" }}>
-                  RTX GPU Хурдасгуур: {hardwareInfo.gpu_name} (CUDA Идэвхтэй)
+              {Object.keys(settings.snippets || {}).length === 0 && (
+                <div className="st-empty-hint">
+                  Товчлол хоосон байна.{" "}
+                  <button
+                    type="button"
+                    className="st-link-btn"
+                    onClick={() =>
+                      update("snippets", {
+                        "миний имэйл": "tuvshoo@gmail.com",
+                        "миний утас": "+976 99112233",
+                        "данс": "2815108795",
+                      })
+                    }
+                  >
+                    Үндсэн 3 жишээ сэргээх
+                  </button>
                 </div>
-                <div style={{ fontSize: "11px", color: "var(--muted)", marginTop: "2px" }}>
-                  VRAM: {(hardwareInfo.vram_mb / 1024).toFixed(1)} GB • Драйвер: {hardwareInfo.driver_version} • CUDA: {hardwareInfo.cuda_version || "12.5"}
-                </div>
-              </div>
+              )}
             </div>
-          ) : (
-            <div
-              style={{
-                padding: "10px 14px",
-                background: "rgba(245, 158, 11, 0.08)",
-                border: "1px solid rgba(245, 158, 11, 0.3)",
-                borderRadius: "10px",
-                margin: "12px 0",
-                display: "flex",
-                alignItems: "center",
-                gap: "10px",
-              }}
-            >
-              <span style={{ fontSize: "18px" }}>⚠️</span>
-              <div>
-                <div style={{ fontSize: "12px", fontWeight: 700, color: "#f59e0b" }}>
-                  {hardwareInfo.gpu_name} илэрсэн • Одоогоор CPU AVX2 горим идэвхтэй
-                </div>
-                <div style={{ fontSize: "11px", color: "var(--muted)", marginTop: "2px" }}>
-                  whisper.cpp-ийн CUDA бинар (ggml-cuda.dll) суулгаагүй тул бодит тооцоолол 6-thread CPU AVX2-оор хийгдэж байна.
-                </div>
-              </div>
-            </div>
-          )
-        ) : (
-          <div
-            style={{
-              padding: "8px 12px",
-              background: "var(--subtle)",
-              border: "1px solid var(--border)",
-              borderRadius: "8px",
-              margin: "12px 0",
-              fontSize: "11px",
-              color: "var(--muted)",
-            }}
-          >
-            💻 CPU тооцооллын горим (AVX2 / Dynamic GGML Backend)
-          </div>
-        )}
 
-        <Toggle
-          k="useGpu"
-          label={
-            hardwareInfo?.cuda_binary_available
-              ? "RTX GPU (CUDA / cuBLAS) хурдасгуур ашиглах"
-              : "RTX GPU (CUDA) хурдасгуур (Бинар байхгүй тул CPU горимд шилжсэн)"
-          }
-          description={
-            hardwareInfo?.cuda_binary_available
-              ? "NVIDIA GPU ашиглан 0.1-0.2с latency, 0% CPU ачаалалтай тооцоолох."
-              : "NVIDIA RTX 3050 Ti байгаа ч whisper.cpp-д ggml-cuda.dll байхгүй тул CPU ашиглана."
-          }
-        />
-
-        <div style={{ marginTop: "10px", marginBottom: "14px" }}>
-          <label style={{ display: "block", fontSize: "12px", fontWeight: 600, marginBottom: "6px" }}>
-            CPU тооцооллын утас (CPU Threads):
-          </label>
-          <select
-            value={settings.cpuThreads || 6}
-            onChange={(e) => update("cpuThreads", Number(e.target.value))}
-            style={{ width: "100%", padding: "7px 10px", borderRadius: "8px", background: "var(--card)", color: "var(--foreground)", border: "1px solid var(--border)", fontSize: "12px" }}
-          >
-            <option value={2}>2 Threads (Хэмнэлттэй)</option>
-            <option value={4}>4 Threads (Стандарт)</option>
-            <option value={6}>6 Threads (Санал болгох - Ryzen 7 5800H)</option>
-            <option value={8}>8 Threads (Бүрэн хүч)</option>
-            <option value={12}>12 Threads</option>
-            <option value={16}>16 Threads</option>
-          </select>
-        </div>
-
-        <div className="option-list">
-          {sttEngines.map((x) => (
-            <label className="radio" key={x.value}>
+            <div className="st-inline-form" style={{ marginTop: "12px" }}>
               <input
-                type="radio"
-                name="stt_engine"
-                checked={settings.sttEngine === x.value}
-                onChange={() => update("sttEngine", x.value)}
+                type="text"
+                className="st-input"
+                style={{ flex: "1 1 150px" }}
+                placeholder="Дуудах үг (жнь: миний данс)"
+                value={newTrigger}
+                onChange={(e) => setNewTrigger(e.target.value)}
               />
-              <span>
-                <b>{x.label}</b>
-                <small>{x.description}</small>
-              </span>
-            </label>
-          ))}
+              <input
+                type="text"
+                className="st-input"
+                style={{ flex: "2 1 220px" }}
+                placeholder="Орлох бичвэр (жнь: Хаан банк: 5000xxxxxx)"
+                value={newReplacement}
+                onChange={(e) => setNewReplacement(e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.key === "Enter") {
+                    e.preventDefault();
+                    handleAddSnippet();
+                  }
+                }}
+              />
+              <button type="button" onClick={handleAddSnippet} className="btn-primary" style={{ fontSize: "12px", padding: "9px 16px" }}>
+                + Нэмэх
+              </button>
+            </div>
+          </section>
         </div>
+      )}
 
-        {settings.sttEngine === "whisper" && (
-          <div style={{ marginTop: "14px", padding: "12px", background: "var(--subtle)", borderRadius: "10px", border: "1px solid var(--border)" }}>
-            <label style={{ display: "block", fontSize: "12px", fontWeight: 600, marginBottom: "6px" }}>
-              Faster-Whisper AI загварын хэмжээ:
-            </label>
-            <select
-              value={settings.whisperModel || "small"}
-              onChange={(e) => update("whisperModel", e.target.value)}
-              style={{ width: "100%", padding: "7px 10px", borderRadius: "8px", background: "var(--card)", color: "var(--foreground)", border: "1px solid var(--border)" }}
-            >
-              <option value="tiny">Tiny (39M • 75MB - Хамгийн хурдан, суусан)</option>
-              <option value="base">Base (74M • 142MB - Хөнгөн оффлайн)</option>
-              <option value="small-q5_0">Small Quantized (244M q5_0 • 175MB - Санал болгох RTX)</option>
-              <option value="small">Small (244M • 466MB - Тэнцвэртэй)</option>
-              <option value="medium">Medium (769M • 1.5GB - Өндөр чанар)</option>
-              <option value="large-v3-turbo">Large-v3 Turbo (809M • 1.6GB - Дэвшилтэт)</option>
-            </select>
-            <small style={{ display: "block", color: "var(--muted)", fontSize: "11px", marginTop: "4px" }}>
-              Интернетгүй үед оффлайн ажиллана.
-            </small>
-          </div>
-        )}
+      {/* TAB 5: PRIVACY & SYSTEM */}
+      {activeTab === "system" && (
+        <div className="st-stack">
+          <section className="st-card">
+            <div className="st-card-head">
+              <div>
+                <h2>Нууцлал & Өгөгдөл</h2>
+                <p>Таны дуу хоолой болон ярианы түүхийг хэрхэн хадгалах тохиргоо.</p>
+              </div>
+            </div>
 
-        {settings.sttEngine === "chimege" && (
-          <div style={{ marginTop: "14px", padding: "12px", background: "var(--subtle)", borderRadius: "10px", border: "1px solid var(--border)" }}>
-            <label style={{ display: "block", fontSize: "12px", fontWeight: 600, marginBottom: "6px" }}>
-              Chimege API Token:
-            </label>
-            <input
-              type="password"
-              placeholder="Chimege API токен оруулна уу"
-              value={settings.chimegeToken || ""}
-              onChange={(e) => update("chimegeToken", e.target.value)}
-              style={{ width: "100%", padding: "7px 10px", borderRadius: "8px", background: "var(--card)", color: "var(--foreground)", border: "1px solid var(--border)" }}
-            />
-          </div>
-        )}
-      </section>
+            <div className="st-toggles">
+              <Toggle
+                k="saveTranscripts"
+                label="Ярианы түүхийг автоматаар хадгалах"
+                description="Бүх хөрвүүлсэн текстийг зөвхөн таны компьютер дээрх Түүх хэсэгт хадгална."
+              />
+              <Toggle
+                k="offlineOnly"
+                label="🔒 100% Офлайн ба Нууцлалын горим"
+                description="Интернэт рүү дуу хоолой илгээхгүйгээр зөвхөн компьютер дээрх локал Whisper ашиглана."
+              />
+              <Toggle
+                k="allowCloudStt"
+                label="🌐 Хурдан үүлэн STT зөвшөөрөх"
+                description="Монгол/Англи/Япон хэлний хурдан онлайн яриа танилт ашиглах (тасарвал локал Whisper руу шилжинэ)."
+              />
+            </div>
+          </section>
 
-      {/* VoiceStudio AI & Voice Cloning */}
-      <section className="settings">
-        <h2>VoiceStudio AI & Дуу Хоолой Хувилах</h2>
-        <p>
-          Хүний дууны өнгө төрх, формант (F₁–F₄), тембрийг шинжлэн хувилах болон Broadcast DSP эффектүүдээр уншуулах студи.
-        </p>
+          <section className="st-card">
+            <div className="st-card-head">
+              <div>
+                <h2>Систем ба Шинэчлэлт</h2>
+                <p>Хувилбар шалгах, түүх цэвэрлэх болон аппаас бүрэн гарах үйлдлүүд.</p>
+              </div>
+              <span className="v-tag">VOICE v1.4.3</span>
+            </div>
 
-        <div style={{ display: "flex", alignItems: "center", gap: "8px", margin: "14px 0 16px" }}>
-          <span style={{ width: "8px", height: "8px", borderRadius: "50%", background: "#10b981", boxShadow: "0 0 8px #10b981", display: "inline-block" }} />
-          <span style={{ fontSize: "13px", fontWeight: 600 }}>
-            Voice Cloning + Broadcast DSP • 100% Үнэгүй, Хязгааргүй
-          </span>
+            <div className="st-system-actions">
+              <button
+                type="button"
+                className="btn-secondary"
+                disabled={checkingUpdate}
+                onClick={async () => {
+                  setCheckingUpdate(true);
+                  setUpdateStatusMsg("");
+                  try {
+                    const res = await fetch("/api/update/check");
+                    const d = await res.json();
+                    if (d?.has_update) {
+                      setUpdateStatusMsg(`✨ Шинэ хувилбар гарсан байна: v${d.latest_version} (Одоогийн: v${d.current_version})`);
+                    } else {
+                      setUpdateStatusMsg(`✓ Хамгийн сүүлийн хувилбар ажиллаж байна (v${d?.current_version || "1.4.3"})`);
+                    }
+                  } catch {
+                    setUpdateStatusMsg("Шинэчлэл шалгахад интернет эсвэл серверийн алдаа гарлаа.");
+                  } finally {
+                    setCheckingUpdate(false);
+                  }
+                }}
+              >
+                <span>{checkingUpdate ? "Шалгаж байна..." : "🔄 Шинэ хувилбар шалгах"}</span>
+              </button>
+
+              <button
+                type="button"
+                className="btn-secondary"
+                onClick={resetFlowBarPosition}
+              >
+                <span>📍 HUD байрлал сэргээх</span>
+              </button>
+
+              <button
+                type="button"
+                className="btn-danger"
+                onClick={() => {
+                  if (confirm("Бүх хадгалсан түүхийг устгахдаа итгэлтэй байна уу?")) {
+                    HistoryStore.clear();
+                    setHistoryClearedMsg("✓ Түүх амжилттай цэвэрлэгдлээ.");
+                    setTimeout(() => setHistoryClearedMsg(""), 3000);
+                  }
+                }}
+              >
+                <TrashIcon width={15} height={15} />
+                <span>Түүх цэвэрлэх</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={quitVoiceApp}
+                className="btn-secondary"
+                style={{ color: "#ef4444", borderColor: "rgba(239, 68, 68, 0.38)" }}
+              >
+                <span>🛑 VOICE-оос бүрэн гарах</span>
+              </button>
+            </div>
+
+            {(updateStatusMsg || historyClearedMsg) && (
+              <div className="st-notice">{updateStatusMsg || historyClearedMsg}</div>
+            )}
+          </section>
         </div>
-
-        <Link href="/tts" className="btn-primary" style={{ fontSize: "13px", textDecoration: "none" }}>
-          <VolumeIcon width={15} height={15} />
-          <span>VoiceStudio руу орох →</span>
-        </Link>
-      </section>
-
-      {/* Auto Lyrics & Subtitle Studio */}
-      <section className="settings">
-        <div style={{ display: "flex", alignItems: "center", gap: "10px", marginBottom: "6px" }}>
-          <div
-            style={{
-              width: "32px",
-              height: "32px",
-              borderRadius: "8px",
-              background: "linear-gradient(135deg, #a855f7 0%, #ec4899 100%)",
-              display: "flex",
-              alignItems: "center",
-              justifyContent: "center",
-              boxShadow: "0 0 14px rgba(168, 85, 247, 0.4)",
-            }}
-          >
-            <MusicIcon width={18} height={18} style={{ color: "#ffffff" }} />
-          </div>
-          <div>
-            <h2 style={{ margin: 0 }}>Auto Lyrics & Хадмал Студи (LRC / SRT)</h2>
-            <small style={{ color: "var(--muted)" }}>
-              MP3 / WAV / M4A дуу, бичлэгнээс хугацаатай хадмал, дууны үг гаргах
-            </small>
-          </div>
-        </div>
-        <p style={{ marginTop: "10px" }}>
-          Дууны файл эсвэл ярианы бичлэг оруулаад Whisper хиймэл оюунаар секундчилсэн цагийн тэмдэглэгээтэй (Timestamp) дууны үг, видеоны хадмал бичвэр автоматаар бэлтгэнэ.
-        </p>
-
-        <div style={{ display: "flex", alignItems: "center", gap: "10px", margin: "14px 0 16px", flexWrap: "wrap" }}>
-          <span style={{ display: "inline-flex", alignItems: "center", gap: "6px", fontSize: "12px", background: "var(--subtle)", padding: "4px 10px", borderRadius: "6px", border: "1px solid var(--border)" }}>
-            🎵 MP3, WAV, M4A дэмжинэ
-          </span>
-          <span style={{ display: "inline-flex", alignItems: "center", gap: "6px", fontSize: "12px", background: "var(--subtle)", padding: "4px 10px", borderRadius: "6px", border: "1px solid var(--border)" }}>
-            ⏱ LRC & SRT шууд татах
-          </span>
-          <span style={{ display: "inline-flex", alignItems: "center", gap: "6px", fontSize: "12px", background: "var(--subtle)", padding: "4px 10px", borderRadius: "6px", border: "1px solid var(--border)" }}>
-            ✨ Аудиотой синхрон тодролт
-          </span>
-        </div>
-
-        <Link
-          href="/lyrics"
-          className="btn-primary"
-          style={{
-            fontSize: "13px",
-            textDecoration: "none",
-            background: "linear-gradient(135deg, #9333ea 0%, #c026d3 100%)",
-            borderColor: "rgba(168, 85, 247, 0.4)",
-          }}
-        >
-          <MusicIcon width={15} height={15} />
-          <span>Auto Lyrics Студи нээх (Дуу оруулах) →</span>
-        </Link>
-      </section>
-
-      {/* Appearance & System */}
-      <section className="settings">
-        <h2>Харагдац & Систем</h2>
-        <p>Өнгөний горим болон програмын хадгалалт, гарах үйлдлүүд.</p>
-        <div className="themes" style={{ marginBottom: "14px" }}>
-          {themes.map((x) => (
-            <button
-              key={x.value}
-              className={settings.theme === x.value ? "selected" : ""}
-              onClick={() => update("theme", x.value)}
-            >
-              {x.label}
-            </button>
-          ))}
-        </div>
-
-        <Toggle
-          k="saveTranscripts"
-          label="Ярианы түүхийг автоматаар хадгалах"
-          description="Бүх хөрвүүлсэн текстийг Түүх (History) хэсэгт хадгалах."
-        />
-        <Toggle
-          k="offlineOnly"
-          label="🔒 100% Офлайн ба Нууцлалын горим (Offline-Only Mode)"
-          description="Гадагш интернэт рүү дуу хоолой, текст илгээхгүйгээр зөвхөн компьютер дээрх Local Whisper ба Offline SAPI5+DSP хөдөлгүүр ашиглах."
-        />
-        <Toggle
-          k="allowCloudStt"
-          label="🌐 Үүлэн STT нөөц хөдөлгүүр зөвшөөрөх (Cloud STT Fallback Opt-in)"
-          description="Орон нутгийн Whisper загвар таниагүй үед Google/Chimege үүлэн танилтыг нөөцөөр ашиглах зөвшөөрөл."
-        />
-
-        <div style={{ display: "flex", gap: "10px", marginTop: "16px", flexWrap: "wrap", alignItems: "center" }}>
-          <button
-            type="button"
-            className="btn-secondary"
-            disabled={checkingUpdate}
-            onClick={async () => {
-              setCheckingUpdate(true);
-              setUpdateStatusMsg("");
-              try {
-                const res = await fetch("/api/update/check");
-                const d = await res.json();
-                if (d?.has_update) {
-                  setUpdateStatusMsg(`✨ Шинэ хувилбар гарсан байна: v${d.latest_version} (Одоогийн: v${d.current_version})`);
-                } else {
-                  setUpdateStatusMsg(`✓ Хамгийн сүүлийн хувилбар ажиллаж байна (v${d?.current_version || "1.4.3"})`);
-                }
-              } catch {
-                setUpdateStatusMsg("Шинэчлэл шалгахад интернет эсвэл серверийн алдаа гарлаа.");
-              } finally {
-                setCheckingUpdate(false);
-              }
-            }}
-            style={{ fontSize: "12px", padding: "8px 14px" }}
-          >
-            <span>{checkingUpdate ? "Шалгаж байна..." : "🔄 Шинэ хувилбар шалгах"}</span>
-          </button>
-
-          <button
-            className="btn-danger"
-            onClick={() => {
-              if (confirm("Бүх хадгалсан түүхийг устгахдаа итгэлтэй байна уу?")) {
-                HistoryStore.clear();
-                setHistoryClearedMsg("✓ Түүх амжилттай цэвэрлэгдлээ.");
-                setTimeout(() => setHistoryClearedMsg(""), 3000);
-              }
-            }}
-          >
-            <TrashIcon width={15} height={15} />
-            <span>Түүхийг бүрэн цэвэрлэх</span>
-          </button>
-
-          <button
-            type="button"
-            onClick={quitVoiceApp}
-            className="btn-secondary"
-            style={{ fontSize: "12px", padding: "8px 14px", color: "#ef4444", borderColor: "rgba(239, 68, 68, 0.4)" }}
-          >
-            <span>🛑 VOICE-оос бүрэн гарах</span>
-          </button>
-        </div>
-
-        {(updateStatusMsg || historyClearedMsg) && (
-          <div
-            style={{
-              marginTop: "10px",
-              padding: "8px 12px",
-              borderRadius: "8px",
-              fontSize: "12px",
-              background: "rgba(99, 102, 241, 0.12)",
-              border: "1px solid rgba(99, 102, 241, 0.28)",
-              color: "#c7d2fe",
-            }}
-          >
-            {updateStatusMsg || historyClearedMsg}
-          </div>
-        )}
-
-
-      </section>
+      )}
     </div>
   );
 }

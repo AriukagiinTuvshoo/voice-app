@@ -1981,6 +1981,358 @@ kbd {
   flex-shrink: 0;
 }
 
+/* ================================================================
+   CLEAN 5-TAB SETTINGS STUDIO
+   ================================================================ */
+.st-shell {
+  margin-top: 22px;
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+}
+
+.st-tabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  padding: 5px;
+  border-radius: 15px;
+  background: var(--subtle);
+  border: 1px solid var(--border);
+}
+
+.st-tab {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 9px 15px;
+  border-radius: 11px;
+  background: transparent;
+  color: var(--muted);
+  font-size: 13px;
+  font-weight: 600;
+  transition: all 0.16s ease;
+}
+
+.st-tab:hover {
+  color: var(--text);
+}
+
+.st-tab.active {
+  background: var(--surface);
+  color: var(--text);
+  box-shadow: var(--shadow-sm);
+}
+
+.st-stack {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.st-card {
+  padding: 22px 24px;
+  border-radius: 20px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  box-shadow: var(--shadow-sm);
+}
+
+.st-card-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 14px;
+  flex-wrap: wrap;
+  margin-bottom: 18px;
+}
+
+.st-card-head h2 {
+  margin: 0 0 4px;
+  font-size: 17px;
+  font-weight: 700;
+  color: var(--text);
+}
+
+.st-card-head p {
+  margin: 0;
+  font-size: 13px;
+  color: var(--muted);
+}
+
+.st-quick-actions {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.st-field {
+  margin-bottom: 18px;
+}
+
+.st-field:last-child {
+  margin-bottom: 0;
+}
+
+.st-field > label {
+  display: block;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--text);
+  margin-bottom: 8px;
+}
+
+.st-field > small {
+  display: block;
+  font-size: 11.5px;
+  color: var(--muted);
+  margin-top: 6px;
+}
+
+.st-select,
+.st-input {
+  width: 100%;
+  padding: 10px 12px;
+  border-radius: 11px;
+  background: var(--subtle);
+  color: var(--text);
+  border: 1px solid var(--border);
+  font-size: 13px;
+}
+
+.st-select:focus,
+.st-input:focus {
+  outline: none;
+  border-color: var(--border-focus);
+}
+
+.st-theme-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(145px, 1fr));
+  gap: 9px;
+}
+
+.st-hud-chip {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  padding: 10px 12px;
+  border-radius: 12px;
+  background: var(--subtle);
+  border: 1px solid var(--border);
+  color: var(--text);
+  font-size: 12.5px;
+  font-weight: 500;
+  transition: all 0.16s ease;
+}
+
+.st-hud-chip:hover {
+  background: var(--surface-hover);
+}
+
+.st-hud-chip.active {
+  border-color: var(--text);
+  background: var(--surface-hover);
+  font-weight: 700;
+}
+
+.st-hud-dot {
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  flex-shrink: 0;
+}
+
+.st-toggles {
+  display: flex;
+  flex-direction: column;
+}
+
+.st-meter-box {
+  padding: 12px 14px;
+  border-radius: 12px;
+  background: var(--subtle);
+  border: 1px solid var(--border);
+}
+
+.st-meter-track {
+  width: 100%;
+  height: 10px;
+  border-radius: 99px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  overflow: hidden;
+}
+
+.st-meter-fill {
+  height: 100%;
+  border-radius: 99px;
+  transition: width 60ms linear;
+}
+
+.st-meter-meta {
+  display: flex;
+  justify-content: space-between;
+  font-size: 11.5px;
+  color: var(--muted);
+  margin-top: 6px;
+}
+
+.st-subbox {
+  margin-top: 14px;
+  padding: 14px;
+  border-radius: 12px;
+  background: var(--subtle);
+  border: 1px solid var(--border);
+}
+
+.st-subbox > label {
+  display: block;
+  font-size: 12.5px;
+  font-weight: 600;
+  margin-bottom: 8px;
+}
+
+.st-hw-banner {
+  margin-top: 14px;
+  padding: 10px 14px;
+  border-radius: 12px;
+  background: var(--subtle);
+  border: 1px solid var(--border);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+  font-size: 12.5px;
+  color: var(--text);
+}
+
+.st-select-mini {
+  padding: 6px 10px;
+  border-radius: 8px;
+  background: var(--surface);
+  color: var(--text);
+  border: 1px solid var(--border);
+  font-size: 12px;
+}
+
+.st-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 7px;
+  margin-bottom: 14px;
+}
+
+.st-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 11px;
+  border-radius: 999px;
+  background: var(--subtle);
+  border: 1px solid var(--border);
+  font-size: 12.5px;
+  color: var(--text);
+}
+
+.st-chip button {
+  background: none;
+  color: var(--muted);
+  font-size: 14px;
+  padding: 0 2px;
+  line-height: 1;
+}
+
+.st-inline-form {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.st-inline-form .st-input {
+  flex: 1 1 200px;
+}
+
+.st-snippet-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.st-snippet-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 10px 12px;
+  border-radius: 11px;
+  background: var(--subtle);
+  border: 1px solid var(--border);
+  font-size: 12.5px;
+}
+
+.st-snippet-text {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  overflow: hidden;
+}
+
+.st-snippet-text b {
+  color: var(--accent);
+  white-space: nowrap;
+}
+
+.st-snippet-text code {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--text);
+}
+
+.st-snippet-btns {
+  display: flex;
+  gap: 6px;
+  flex-shrink: 0;
+}
+
+.st-empty-hint {
+  font-size: 12.5px;
+  color: var(--muted);
+}
+
+.st-link-btn {
+  background: none;
+  color: var(--accent);
+  font-weight: 600;
+  text-decoration: underline;
+  padding: 0;
+}
+
+.st-system-actions {
+  display: flex;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.st-notice {
+  margin-top: 12px;
+  padding: 10px 14px;
+  border-radius: 10px;
+  font-size: 12.5px;
+  background: var(--subtle);
+  border: 1px solid var(--border);
+  color: var(--text);
+}
+
+.st-err {
+  margin-top: 6px;
+  font-size: 12px;
+  color: #ef4444;
+}
+
 @media (max-width: 960px) {
   .v-hero-body,
   .v-pillars,
