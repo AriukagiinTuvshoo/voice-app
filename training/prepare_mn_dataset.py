@@ -226,8 +226,24 @@ def build_dataset(
 
         transcribe_fn = None
         if not skip_transcribe:
+            import re as _re
             import tts_server as voice_srv
-            transcribe_fn = voice_srv.transcribe_wav_bytes
+
+            def _mn_transcribe(wav_path: Path) -> str:
+                raw = wav_path.read_bytes()
+                s16 = voice_srv.decode_audio_bytes(raw, target_sr=16000)
+                w16 = voice_srv.encode_wav_bytes(s16, 16000)
+                txt, _conf, _err = voice_srv._recognize_single_lang(w16, "mn-MN", allow_online=True)
+                if not txt:
+                    return ""
+                txt = voice_srv.refine_mongolian_orthography_and_words(txt)
+                txt = txt.replace("|", " ").replace("\n", " ").strip()
+                # Require genuine Mongolian Cyrillic text for clean TTS training
+                if not _re.search(r"[а-яА-ЯөӨүҮёЁ]", txt):
+                    return ""
+                return txt
+
+            transcribe_fn = _mn_transcribe
 
         rows_ljspeech: list[tuple[str, str]] = []
         rows_f5: list[tuple[str, str]] = []
@@ -244,10 +260,7 @@ def build_dataset(
 
             text = ""
             if transcribe_fn is not None:
-                with open(clip_path, "rb") as f:
-                    wav_bytes = f.read()
-                txt, _err = transcribe_fn(wav_bytes, language="mn")
-                text = (txt or "").replace("|", " ").replace("\n", " ").strip()
+                text = transcribe_fn(clip_path)
                 if not text or len(text) < 4:
                     clip_path.unlink(missing_ok=True)
                     continue
