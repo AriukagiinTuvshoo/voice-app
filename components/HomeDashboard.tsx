@@ -3,7 +3,7 @@
 import { useEffect, useState, useRef } from "react";
 import Link from "next/link";
 import { HistoryStore } from "@/lib/history-store";
-import type { Language } from "@/lib/types";
+import type { HudTheme, Language, TranscriptionRecord } from "@/lib/types";
 
 interface DayPoint {
   date: string;
@@ -20,15 +20,56 @@ interface UsageStats {
   series: DayPoint[];
 }
 
+const AURORA_THEME_META: Record<
+  HudTheme,
+  { name: string; primary: string; secondary: string; glow: string; softBg: string }
+> = {
+  crimson: {
+    name: "Улаан Рубин",
+    primary: "#ff1744",
+    secondary: "#ff6b8b",
+    glow: "rgba(255, 23, 68, 0.42)",
+    softBg: "rgba(255, 23, 68, 0.10)",
+  },
+  azure: {
+    name: "Цэнхэр Неон",
+    primary: "#00b4ff",
+    secondary: "#38bdf8",
+    glow: "rgba(0, 180, 255, 0.42)",
+    softBg: "rgba(0, 180, 255, 0.10)",
+  },
+  emerald: {
+    name: "Ногоон Маргад",
+    primary: "#10b981",
+    secondary: "#34d399",
+    glow: "rgba(16, 185, 129, 0.40)",
+    softBg: "rgba(16, 185, 129, 0.10)",
+  },
+  violet: {
+    name: "Нил Ягаан",
+    primary: "#9333ea",
+    secondary: "#e879f9",
+    glow: "rgba(147, 51, 234, 0.42)",
+    softBg: "rgba(147, 51, 234, 0.10)",
+  },
+  obsidian: {
+    name: "Хар Мөнгөлөг",
+    primary: "#94a3b8",
+    secondary: "#e2e8f0",
+    glow: "rgba(148, 163, 184, 0.35)",
+    softBg: "rgba(148, 163, 184, 0.12)",
+  },
+};
+
 function formatDurationMn(totalSec: number): string {
   const s = Math.max(0, Math.round(totalSec));
   if (s < 60) return `${s} сек`;
   const m = Math.floor(s / 60);
   const rem = s % 60;
-  if (m < 60) return rem > 0 ? `${m} мин ${rem} сек` : `${m} мин`;
+  if (m < 60) return rem > 0 ? `${m} мин ${rem}с` : `${m} мин`;
   const h = Math.floor(m / 60);
   const rm = m % 60;
-  return rm > 0 ? `${h} цаг ${rm} мин` : `${h} цаг`;
+  return rm > 0 ? `${h} цаг ${rm}м` : `${h} цаг`;
 }
 
 function getGreetingMn(): string {
@@ -38,28 +79,28 @@ function getGreetingMn(): string {
   return "Оройн мэнд";
 }
 
-function formatHotkeyLabel(hk: string): { short: string; keycap: string } {
+function formatHotkeyShort(hk: string): string {
   switch (hk) {
     case "right_ctrl":
-      return { short: "Баруун Ctrl", keycap: "Ctrl" };
+      return "Баруун Ctrl";
     case "ctrl_alt":
-      return { short: "Ctrl + Alt", keycap: "Ctrl" };
+      return "Ctrl + Alt";
     case "ctrl_shift":
-      return { short: "Ctrl + Shift", keycap: "Ctrl" };
+      return "Ctrl + Shift";
     case "alt_shift":
-      return { short: "Alt + Shift", keycap: "Alt" };
+      return "Alt + Shift";
     case "ctrl_space":
-      return { short: "Ctrl + Space", keycap: "Space" };
+      return "Ctrl + Space";
     case "f9":
-      return { short: "F9", keycap: "F9" };
+      return "F9";
     case "f10":
-      return { short: "F10", keycap: "F10" };
+      return "F10";
     case "f2":
-      return { short: "F2", keycap: "F2" };
+      return "F2";
     case "f4":
-      return { short: "F4", keycap: "F4" };
+      return "F4";
     default:
-      return { short: "F8", keycap: "F8" };
+      return "F8";
   }
 }
 
@@ -78,15 +119,23 @@ function buildFallbackSeries(): DayPoint[] {
 
 export function HomeDashboard({
   hotkey,
+  hudTheme = "crimson",
+  onChangeHudTheme,
   onOpenFileMode,
   onOpenMicMode,
+  onLoadTranscript,
 }: {
   hotkey: string;
+  hudTheme?: HudTheme;
+  onChangeHudTheme: (theme: HudTheme) => void;
   onOpenFileMode: () => void;
   onOpenMicMode: () => void;
+  onLoadTranscript: (text: string) => void;
 }) {
   const [rangeDays, setRangeDays] = useState<7 | 30 | 90>(30);
   const [hoveredBar, setHoveredBar] = useState<DayPoint | null>(null);
+  const [recentRecords, setRecentRecords] = useState<TranscriptionRecord[]>([]);
+  const [copiedId, setCopiedId] = useState<string | null>(null);
   const [stats, setStats] = useState<UsageStats>(() => ({
     today: { seconds: 0, words: 0, count: 0 },
     last30: { seconds: 0, words: 0, count: 0 },
@@ -96,7 +145,12 @@ export function HomeDashboard({
 
   useEffect(() => {
     let active = true;
+    const refreshRecent = () => {
+      if (!active) return;
+      setRecentRecords(HistoryStore.getAll().slice(0, 4));
+    };
     const loadStats = async () => {
+      refreshRecent();
       try {
         const res = await fetch("/api/stats");
         if (res.ok && active) {
@@ -106,42 +160,7 @@ export function HomeDashboard({
             return;
           }
         }
-      } catch {
-        // Fallback to local HistoryStore if offline
-      }
-      if (!active) return;
-      const records = HistoryStore.getAll();
-      const series = buildFallbackSeries();
-      const byDate = new Map(series.map((p) => [p.date, p]));
-      const todayKey = new Date().toISOString().slice(0, 10);
-      const todayMs = Date.now();
-      let tSec = 0, tWords = 0, tCnt = 0;
-      let mSec = 0, mWords = 0, mCnt = 0;
-      let aSec = 0, aWords = 0, aCnt = 0;
-      for (const r of records) {
-        const dKey = new Date(r.timestamp).toISOString().slice(0, 10);
-        const sec = Math.max(1, Math.round(r.durationSeconds || Math.max(2, r.wordCount * 0.45)));
-        const w = r.wordCount || 0;
-        aSec += sec; aWords += w; aCnt += 1;
-        if (todayMs - r.timestamp < 30 * 86400 * 1000) {
-          mSec += sec; mWords += w; mCnt += 1;
-        }
-        if (dKey === todayKey) {
-          tSec += sec; tWords += w; tCnt += 1;
-        }
-        const pt = byDate.get(dKey);
-        if (pt) {
-          pt.seconds += sec;
-          pt.words += w;
-          pt.count += 1;
-        }
-      }
-      setStats({
-        today: { seconds: tSec, words: tWords, count: tCnt },
-        last30: { seconds: mSec, words: mWords, count: mCnt },
-        total: { seconds: aSec, words: aWords, count: aCnt },
-        series,
-      });
+      } catch {}
     };
     loadStats();
     const timer = setInterval(loadStats, 8000);
@@ -151,170 +170,276 @@ export function HomeDashboard({
     };
   }, []);
 
+  const pal = AURORA_THEME_META[hudTheme] || AURORA_THEME_META.crimson;
   const visibleSeries = stats.series.slice(-rangeDays);
   const maxSeconds = Math.max(1, ...visibleSeries.map((d) => d.seconds));
-  const hkInfo = formatHotkeyLabel(hotkey);
-  const greeting = getGreetingMn();
+  const hkShort = formatHotkeyShort(hotkey);
+
+  const heroStyle = {
+    ["--aurora-p" as string]: pal.primary,
+    ["--aurora-s" as string]: pal.secondary,
+    ["--aurora-glow" as string]: pal.glow,
+    ["--aurora-soft" as string]: pal.softBg,
+  } as React.CSSProperties;
 
   return (
-    <div className="home-dash">
-      {/* Greeting Header */}
-      <header className="home-greeting">
-        <h1>{greeting}</h1>
-        <p>
-          {stats.today.count > 0
-            ? `Өнөөдөр ${stats.today.count} удаа ярьж, ${stats.today.words} үг (${formatDurationMn(stats.today.seconds)}) текст болгосон байна.`
-            : "Өнөөдөр хараахан яриагүй байна. F8 эсвэл Баруун Ctrl дараад шууд яриарай."}
-        </p>
-      </header>
+    <div className="v-home" style={heroStyle}>
+      {/* SIGNATURE VOICE AURORA COMMAND HERO */}
+      <section className="v-hero">
+        <div className="v-hero-aurora" aria-hidden="true">
+          <svg viewBox="0 0 900 220" preserveAspectRatio="none">
+            <defs>
+              <linearGradient id="vWaveGrad1" x1="0%" y1="0%" x2="100%" y2="0%">
+                <stop offset="0%" stopColor={pal.primary} stopOpacity="0" />
+                <stop offset="30%" stopColor={pal.primary} stopOpacity="0.65" />
+                <stop offset="65%" stopColor={pal.secondary} stopOpacity="0.8" />
+                <stop offset="100%" stopColor={pal.primary} stopOpacity="0" />
+              </linearGradient>
+              <linearGradient id="vWaveGrad2" x1="0%" y1="0%" x2="100%" y2="0%">
+                <stop offset="0%" stopColor={pal.secondary} stopOpacity="0" />
+                <stop offset="50%" stopColor={pal.secondary} stopOpacity="0.55" />
+                <stop offset="100%" stopColor={pal.primary} stopOpacity="0" />
+              </linearGradient>
+            </defs>
+            <path
+              d="M0,165 C180,105 320,205 520,135 C690,78 780,160 900,125 L900,220 L0,220 Z"
+              fill="url(#vWaveGrad1)"
+              opacity="0.28"
+            />
+            <path
+              d="M0,180 C210,130 390,195 590,125 C730,80 820,145 900,140"
+              fill="none"
+              stroke="url(#vWaveGrad1)"
+              strokeWidth="2.5"
+            />
+            <path
+              d="M0,192 C190,155 360,130 560,168 C720,198 815,120 900,155"
+              fill="none"
+              stroke="url(#vWaveGrad2)"
+              strokeWidth="1.8"
+            />
+          </svg>
+        </div>
 
-      {/* 4 Visual Bento Action Cards */}
-      <div className="bento-grid">
-        <button type="button" className="bento-card" onClick={onOpenFileMode}>
-          <div className="bento-art">
-            <div className="bento-pill-wave">
-              {[8, 16, 22, 12, 26, 18, 10, 24, 14, 20, 9, 15, 7].map((h, i) => (
-                <span
-                  key={i}
+        <div className="v-hero-top">
+          <div className="v-hero-badge">
+            <span className="v-pulse-dot" />
+            <span>VOICE AURORA STUDIO • {pal.name.toUpperCase()}</span>
+          </div>
+
+          {/* Live 5-Color Phantom HUD Swatch Strip right on Home */}
+          <div className="v-swatch-strip" title="Дэлгэцийн Phantom Wave HUD өнгө шууд солих">
+            <span className="v-swatch-label">Туяаны өнгө:</span>
+            {(Object.keys(AURORA_THEME_META) as HudTheme[]).map((id) => {
+              const m = AURORA_THEME_META[id];
+              const isAct = hudTheme === id;
+              return (
+                <button
+                  key={id}
+                  type="button"
+                  aria-label={m.name}
+                  title={m.name}
+                  className={isAct ? "v-swatch active" : "v-swatch"}
                   style={{
-                    height: `${h}px`,
-                    background: i < 8 ? "var(--bento-accent)" : "var(--border)",
+                    background: `linear-gradient(135deg, ${m.primary}, ${m.secondary})`,
+                    boxShadow: isAct ? `0 0 12px ${m.glow}` : "none",
                   }}
+                  onClick={() => onChangeHudTheme(id)}
                 />
+              );
+            })}
+          </div>
+        </div>
+
+        <div className="v-hero-body">
+          <div className="v-hero-copy">
+            <h1>{getGreetingMn()}.</h1>
+            <p>
+              {stats.today.count > 0
+                ? `Өнөөдөр ${stats.today.count} удаа ярьж, ${stats.today.words} үг (${formatDurationMn(stats.today.seconds)}) бичсэн байна.`
+                : `Дурын програм дээр ${hkShort} дарахад дэлгэцийн доод ирмэгээр Phantom Aurora долгион асч шууд бичнэ.`}
+            </p>
+            <div className="v-hero-actions">
+              <button type="button" className="v-cta-primary" onClick={onOpenMicMode}>
+                <span>🎙️</span>
+                <span>Студид ярьж эхлэх</span>
+              </button>
+              <button type="button" className="v-cta-ghost" onClick={onOpenFileMode}>
+                <span>🎵</span>
+                <span>Файлаас текст болгох</span>
+              </button>
+              <Link href="/settings" className="v-hotkey-chip">
+                <span>Товч:</span>
+                <kbd>{hkShort}</kbd>
+              </Link>
+            </div>
+          </div>
+
+          {/* Inline Glass Metric Pills */}
+          <div className="v-hero-metrics">
+            <div className="v-metric-pill">
+              <span>Өнөөдөр</span>
+              <strong>{formatDurationMn(stats.today.seconds)}</strong>
+              <small>{stats.today.words} үг · {stats.today.count} удаа</small>
+            </div>
+            <div className="v-metric-pill">
+              <span>30 хоног</span>
+              <strong>{formatDurationMn(stats.last30.seconds)}</strong>
+              <small>{stats.last30.words} үг · {stats.last30.count} удаа</small>
+            </div>
+            <div className="v-metric-pill">
+              <span>Нийт</span>
+              <strong>{formatDurationMn(stats.total.seconds)}</strong>
+              <small>{stats.total.words} үг · {stats.total.count} удаа</small>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      {/* ORIGINAL 3-PILLAR VOICE STUDIO DOCK */}
+      <section className="v-pillars">
+        <button type="button" className="v-pillar" onClick={onOpenFileMode}>
+          <div className="v-pillar-icon" style={{ background: pal.softBg, color: pal.primary }}>
+            🎵
+          </div>
+          <div className="v-pillar-text">
+            <div className="v-pillar-title">
+              <strong>Файлаас текст</strong>
+              <span className="v-tag">200 MB</span>
+            </div>
+            <p>Хурал, лекц, подкаст MP3/MP4 бичлэгээ шууд монгол текст болгох</p>
+          </div>
+        </button>
+
+        <Link href="/tts" className="v-pillar">
+          <div className="v-pillar-icon" style={{ background: "rgba(139, 92, 246, 0.14)", color: "#a78bfa" }}>
+            🔊
+          </div>
+          <div className="v-pillar-text">
+            <div className="v-pillar-title">
+              <strong>VoiceStudio AI</strong>
+              <span className="v-tag">Халх TTS</span>
+            </div>
+            <p>Байгалийн монгол хоолойгоор уншуулах, өөрийн дуу хоолой хувилах</p>
+          </div>
+        </Link>
+
+        <Link href="/lyrics" className="v-pillar">
+          <div className="v-pillar-icon" style={{ background: "rgba(236, 72, 153, 0.14)", color: "#f472b6" }}>
+            🎬
+          </div>
+          <div className="v-pillar-text">
+            <div className="v-pillar-title">
+              <strong>Auto Lyrics & Караоке</strong>
+              <span className="v-tag">MP4 / SRT</span>
+            </div>
+            <p>Дуу, видеоноос автоматаар синхрон хадмал болон караоке клип гаргах</p>
+          </div>
+        </Link>
+      </section>
+
+      {/* ASYMMETRIC 2-COLUMN SPLIT: AURORA ACTIVITY CHART + LIVE RECENT TRANSCRIPTS */}
+      <section className="v-split">
+        <div className="activity-card v-chart-panel">
+          <div className="activity-head">
+            <div>
+              <strong>Ярианы идэвх</strong>
+              <span>
+                {hoveredBar
+                  ? `${hoveredBar.date}: ${formatDurationMn(hoveredBar.seconds)} · ${hoveredBar.words} үг`
+                  : "Өдөр бүр текст болсон ярианы урт"}
+              </span>
+            </div>
+            <div className="range-pills">
+              {([7, 30, 90] as const).map((d) => (
+                <button
+                  key={d}
+                  type="button"
+                  className={rangeDays === d ? "range-pill active" : "range-pill"}
+                  onClick={() => setRangeDays(d)}
+                >
+                  {d} хоног
+                </button>
               ))}
             </div>
-            <div className="bento-progress-line">
-              <span />
-            </div>
-          </div>
-          <div className="bento-meta">
-            <strong>Файлаас текст</strong>
-            <span>Бичлэгээ текст болгох</span>
-          </div>
-        </button>
-
-        <button type="button" className="bento-card" onClick={onOpenMicMode}>
-          <div className="bento-art">
-            <div className="bento-rings">
-              <span className="bento-ring r3" />
-              <span className="bento-ring r2" />
-              <span className="bento-ring r1" />
-              <span className="bento-dot-rec" />
-            </div>
-          </div>
-          <div className="bento-meta">
-            <strong>Микрофоноос текст</strong>
-            <span>Хурал, лекцээ бичих</span>
-          </div>
-        </button>
-
-        <Link href="/tts" className="bento-card">
-          <div className="bento-art">
-            <div className="bento-lines-card">
-              <div className="bl-row"><i /><b style={{ width: "68%" }} /></div>
-              <div className="bl-row"><i /><b style={{ width: "86%" }} /></div>
-              <div className="bl-row"><i /><b style={{ width: "54%" }} /></div>
-            </div>
-          </div>
-          <div className="bento-meta">
-            <strong>VoiceStudio</strong>
-            <span>Хоолой уншуулах, хувилах</span>
-          </div>
-        </Link>
-
-        <Link href="/settings" className="bento-card">
-          <div className="bento-art">
-            <div className="bento-keycaps">
-              <span className="keycap">Alt</span>
-              <span className="keycap active">{hkInfo.keycap}</span>
-              <span className="keycap">◀</span>
-            </div>
-          </div>
-          <div className="bento-meta">
-            <strong>Тохиргоо</strong>
-            <span>Товч: {hkInfo.short}</span>
-          </div>
-        </Link>
-      </div>
-
-      {/* 3-Column KPI Analytics Row */}
-      <div className="kpi-grid">
-        <div className="kpi-card">
-          <span className="kpi-label">Өнөөдөр</span>
-          <strong className="kpi-value">{formatDurationMn(stats.today.seconds)}</strong>
-          <small className="kpi-sub">
-            {stats.today.words} үг · {stats.today.count} удаа
-          </small>
-        </div>
-
-        <div className="kpi-card">
-          <span className="kpi-label">Сүүлийн 30 хоног</span>
-          <strong className="kpi-value">{formatDurationMn(stats.last30.seconds)}</strong>
-          <small className="kpi-sub">
-            {stats.last30.words} үг · {stats.last30.count} удаа
-          </small>
-        </div>
-
-        <div className="kpi-card">
-          <span className="kpi-label">Нийт</span>
-          <strong className="kpi-value">{formatDurationMn(stats.total.seconds)}</strong>
-          <small className="kpi-sub">
-            {stats.total.words} үг · {stats.total.count} удаа
-          </small>
-        </div>
-      </div>
-
-      {/* Daily Activity Bar Chart */}
-      <div className="activity-card">
-        <div className="activity-head">
-          <div>
-            <strong>Өдөр бүр хэр их ярьсан</strong>
-            <span>
-              {hoveredBar
-                ? `${hoveredBar.date}: ${formatDurationMn(hoveredBar.seconds)} · ${hoveredBar.words} үг (${hoveredBar.count} удаа)`
-                : "Текст болсон ярианы урт"}
-            </span>
           </div>
 
-          <div className="range-pills">
-            {([7, 30, 90] as const).map((d) => (
-              <button
-                key={d}
-                type="button"
-                className={rangeDays === d ? "range-pill active" : "range-pill"}
-                onClick={() => setRangeDays(d)}
-              >
-                {d} хоног
-              </button>
-            ))}
-          </div>
-        </div>
-
-        <div className="activity-bars" onMouseLeave={() => setHoveredBar(null)}>
-          {visibleSeries.map((pt) => {
-            const pct = pt.seconds > 0 ? Math.max(12, Math.round((pt.seconds / maxSeconds) * 100)) : 100;
-            const hasData = pt.seconds > 0;
-            return (
-              <div
-                key={pt.date}
-                className="activity-bar-col"
-                onMouseEnter={() => setHoveredBar(pt)}
-                title={`${pt.date}: ${formatDurationMn(pt.seconds)} (${pt.words} үг)`}
-              >
+          <div className="activity-bars" onMouseLeave={() => setHoveredBar(null)}>
+            {visibleSeries.map((pt) => {
+              const hasData = pt.seconds > 0;
+              const pct = hasData ? Math.max(14, Math.round((pt.seconds / maxSeconds) * 100)) : 100;
+              return (
                 <div
-                  className={hasData ? "activity-bar filled" : "activity-bar empty"}
-                  style={{ height: hasData ? `${pct}%` : "100%" }}
-                />
-              </div>
-            );
-          })}
+                  key={pt.date}
+                  className="activity-bar-col"
+                  onMouseEnter={() => setHoveredBar(pt)}
+                  title={`${pt.date}: ${formatDurationMn(pt.seconds)} (${pt.words} үг)`}
+                >
+                  <div
+                    className={hasData ? "activity-bar filled" : "activity-bar empty"}
+                    style={{
+                      height: hasData ? `${pct}%` : "100%",
+                      background: hasData
+                        ? `linear-gradient(180deg, ${pal.secondary}, ${pal.primary})`
+                        : undefined,
+                    }}
+                  />
+                </div>
+              );
+            })}
+          </div>
+
+          <div className="activity-foot">
+            <span>{visibleSeries[0]?.label || ""}</span>
+            <span>Өнөөдөр</span>
+          </div>
         </div>
 
-        <div className="activity-foot">
-          <span>{visibleSeries[0]?.label || ""}</span>
-          <span>Өнөөдөр</span>
+        <div className="v-recent-card">
+          <div className="v-recent-head">
+            <strong>Сүүлийн бичвэрүүд</strong>
+            <Link href="/history" className="v-link-all">Бүгд →</Link>
+          </div>
+
+          {recentRecords.length === 0 ? (
+            <div className="v-recent-empty">
+              <span>✨</span>
+              <p>Таны хамгийн сүүлд ярьсан бичвэрүүд энд шууд харагдана.</p>
+              <button type="button" className="btn-secondary" style={{ fontSize: "12px", padding: "6px 12px" }} onClick={onOpenMicMode}>
+                Анхны яриагаа эхлүүлэх
+              </button>
+            </div>
+          ) : (
+            <div className="v-recent-list">
+              {recentRecords.map((rec) => (
+                <div key={rec.id} className="v-recent-item">
+                  <button
+                    type="button"
+                    className="v-recent-text"
+                    onClick={() => onLoadTranscript(rec.text)}
+                    title="Студид нээж засах"
+                  >
+                    <span>{rec.text}</span>
+                    <small>{rec.wordCount} үг • {rec.language.toUpperCase()}</small>
+                  </button>
+                  <button
+                    type="button"
+                    className="v-copy-mini"
+                    onClick={() => {
+                      navigator.clipboard?.writeText(rec.text);
+                      setCopiedId(rec.id);
+                      setTimeout(() => setCopiedId(null), 1500);
+                    }}
+                    title="Хуулах"
+                  >
+                    {copiedId === rec.id ? "✓" : "📋"}
+                  </button>
+                </div>
+              ))}
+            </div>
+          )}
         </div>
-      </div>
+      </section>
     </div>
   );
 }
@@ -465,9 +590,7 @@ export function FileToTextView({
         )}
       </div>
 
-      {errorMsg && (
-        <div className="file-stt-error">{errorMsg}</div>
-      )}
+      {errorMsg && <div className="file-stt-error">{errorMsg}</div>}
 
       {resultText && (
         <div className="file-stt-result">

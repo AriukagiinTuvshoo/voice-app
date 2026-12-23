@@ -640,7 +640,7 @@ function LanguageSelect({
 }
 
 export function Workspace() {
-  const { settings, workspaceText, setWorkspaceText } = useSettings();
+  const { settings, update, workspaceText, setWorkspaceText } = useSettings();
   const [state, setState] = useState<RecordingState>("idle");
   const [seconds, setSeconds] = useState(0);
   const [rawText, setRawText] = useState("");
@@ -1149,8 +1149,15 @@ export function Workspace() {
       {workspaceMode === "home" && (
         <HomeDashboard
           hotkey={settings.desktopHotkey || "f8"}
+          hudTheme={settings.hudTheme || "crimson"}
+          onChangeHudTheme={(th) => update("hudTheme", th)}
           onOpenFileMode={() => setWorkspaceMode("file")}
           onOpenMicMode={() => setWorkspaceMode("mic")}
+          onLoadTranscript={(txt) => {
+            setRawText(txt);
+            setWorkspaceText(txt);
+            setWorkspaceMode("mic");
+          }}
         />
       )}
 
