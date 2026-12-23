@@ -232,6 +232,7 @@ const DEFAULT_VOICES = [
 
 export default function TTSPage() {
   const [activeTab, setActiveTab] = useState<"standard" | "clone" | "separate">("standard");
+  const [showAdvancedAudio, setShowAdvancedAudio] = useState(false);
   const [voiceFilter, setVoiceFilter] = useState<"all" | "mn" | "intl" | "cloned">("all");
 
   // Synthesis State
@@ -710,656 +711,323 @@ export default function TTSPage() {
         </div>
       </div>
 
-      {/* Tabs */}
-      <div
-        style={{
-          display: "flex",
-          gap: "10px",
-          marginTop: "24px",
-          borderBottom: "1px solid var(--border)",
-          paddingBottom: "14px",
-          flexWrap: "wrap",
-        }}
-      >
+      {/* Clean Segmented Tabs */}
+      <div className="st-tabs" style={{ marginTop: "20px", marginBottom: "18px" }} role="tablist">
         <button
+          type="button"
+          role="tab"
+          aria-selected={activeTab === "standard"}
           onClick={() => setActiveTab("standard")}
-          className="btn-secondary"
-          style={{
-            background: activeTab === "standard" ? "var(--text)" : "var(--surface)",
-            color: activeTab === "standard" ? "var(--bg)" : "var(--text)",
-            padding: "9px 18px",
-            borderRadius: "12px",
-            fontWeight: 600,
-            display: "inline-flex",
-            alignItems: "center",
-            gap: "8px",
-          }}
+          className={activeTab === "standard" ? "st-tab active" : "st-tab"}
         >
-          <VolumeIcon width={16} height={16} />
-          <span>Дуу хоолойгоор яриулах ({allVoices.length})</span>
+          <VolumeIcon width={15} height={15} />
+          <span>Текст уншуулах ({allVoices.length})</span>
         </button>
 
         <button
+          type="button"
+          role="tab"
+          aria-selected={activeTab === "clone"}
           onClick={() => setActiveTab("clone")}
-          className="btn-secondary"
-          style={{
-            background: activeTab === "clone" ? "var(--accent)" : "var(--surface)",
-            color: activeTab === "clone" ? "#fff" : "var(--text)",
-            padding: "9px 18px",
-            borderRadius: "12px",
-            fontWeight: 600,
-            display: "inline-flex",
-            alignItems: "center",
-            gap: "8px",
-            boxShadow: activeTab === "clone" ? "0 0 16px rgba(99, 102, 241, 0.4)" : "none",
-          }}
+          className={activeTab === "clone" ? "st-tab active" : "st-tab"}
         >
-          <SparklesIcon width={16} height={16} />
-          <span>✨ Хоолой хувилах (Voice Profiles)</span>
+          <SparklesIcon width={15} height={15} />
+          <span>Хоолой хувилах ({clonedVoices.length})</span>
         </button>
 
         <button
+          type="button"
+          role="tab"
+          aria-selected={activeTab === "separate"}
           onClick={() => setActiveTab("separate")}
-          className="btn-secondary"
-          style={{
-            background: activeTab === "separate" ? "var(--accent)" : "var(--surface)",
-            color: activeTab === "separate" ? "#fff" : "var(--text)",
-            padding: "9px 18px",
-            borderRadius: "12px",
-            fontWeight: 600,
-            display: "inline-flex",
-            alignItems: "center",
-            gap: "8px",
-            boxShadow: activeTab === "separate" ? "0 0 16px rgba(99, 102, 241, 0.4)" : "none",
-          }}
+          className={activeTab === "separate" ? "st-tab active" : "st-tab"}
         >
-          <WavesIcon width={16} height={16} />
-          <span>✂️ Дуу салгагч (Vocals & Instrumental)</span>
+          <WavesIcon width={15} height={15} />
+          <span>Дуу салгагч</span>
         </button>
       </div>
 
-      {/* TAB 1: STANDARD & CLONED VOICE SYNTHESIS */}
+      {/* TAB 1: CLEAN 2-COLUMN VOICE SYNTHESIS STUDIO */}
       {activeTab === "standard" && (
-        <div style={{ display: "grid", gridTemplateColumns: "1fr", gap: "24px", marginTop: "20px" }}>
-          {/* Voice Selector Cards */}
-          <div className="settings">
-            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "14px", flexWrap: "wrap", gap: "10px" }}>
-              <h2 style={{ margin: 0, display: "flex", alignItems: "center", gap: "8px" }}>
-                <VolumeIcon width={18} height={18} style={{ color: "var(--accent)" }} />
-                <span>1. Дуу хоолойны загвар сонгох ({allVoices.length})</span>
-              </h2>
-              <button
-                onClick={() => setActiveTab("clone")}
-                className="btn-primary"
-                style={{ fontSize: "12px", padding: "7px 14px" }}
-              >
-                <SparklesIcon width={14} height={14} />
-                <span>+ Шинэ хоолой хувилах</span>
-              </button>
-            </div>
-
-            {/* Category filter pills */}
-            <div style={{ display: "flex", gap: "8px", flexWrap: "wrap", marginBottom: "16px" }}>
-              {[
-                { id: "all", label: `Бүгд (${allVoices.length})` },
-                { id: "mn", label: "🇲🇳 Монгол Студи (8)" },
-                { id: "intl", label: "🌐 Англи / Япон (4)" },
-                { id: "cloned", label: `✨ Миний хувилсан (${clonedVoices.length})` },
-              ].map((tab) => (
-                <button
-                  key={tab.id}
-                  type="button"
-                  onClick={() => setVoiceFilter(tab.id as "all" | "mn" | "intl" | "cloned")}
-                  style={{
-                    padding: "6px 14px",
-                    borderRadius: "999px",
-                    fontSize: "12px",
-                    fontWeight: 600,
-                    border: voiceFilter === tab.id ? "1px solid var(--accent)" : "1px solid var(--border)",
-                    background: voiceFilter === tab.id ? "rgba(99, 102, 241, 0.16)" : "var(--surface)",
-                    color: voiceFilter === tab.id ? "var(--accent)" : "var(--muted)",
-                    transition: "all 0.15s ease",
-                  }}
-                >
-                  {tab.label}
-                </button>
-              ))}
-            </div>
-
-            <div
-              style={{
-                display: "grid",
-                gridTemplateColumns: "repeat(auto-fill, minmax(250px, 1fr))",
-                gap: "12px",
-              }}
-            >
-              {allVoices
-                .filter((v) => {
-                  const isCloned = v.id.startsWith("cloned_") || v.id.startsWith("voice_");
-                  const cat = "category" in v ? (v as { category?: string }).category : "cloned";
-                  if (voiceFilter === "cloned") return isCloned;
-                  if (voiceFilter === "mn") return !isCloned && cat === "mn";
-                  if (voiceFilter === "intl") return !isCloned && cat === "intl";
-                  return true;
-                })
-                .map((voice) => {
-                const isSelected = selectedVoiceId === voice.id;
-                const isFemale = voice.gender === "female";
-                const isCloned = voice.id.startsWith("cloned_") || voice.id.startsWith("voice_");
-                const customIcon = "icon" in voice ? (voice as { icon?: string }).icon : undefined;
-                const defPreset = "defaultPreset" in voice ? (voice as { defaultPreset?: string }).defaultPreset : undefined;
-                return (
+        <div className="tts-layout">
+          <div className="tts-studio-grid">
+            {/* LEFT: MAIN SCRIPT & PLAYER STAGE (Zero scrolling needed!) */}
+            <div className="st-card tts-composer">
+              {/* Active Voice Strip */}
+              <div className="tts-active-voice">
+                <div style={{ display: "flex", alignItems: "center", gap: "10px", minWidth: 0 }}>
                   <div
-                    key={voice.id}
-                    onClick={() => {
-                      setSelectedVoiceId(voice.id);
-                      if (defPreset) setSelectedPreset(defPreset);
-                    }}
+                    className="tts-avatar"
                     style={{
-                      padding: "16px 18px",
-                      borderRadius: "16px",
-                      border: isSelected
-                        ? "2px solid var(--accent)"
-                        : "1px solid var(--border)",
-                      background: isSelected ? "var(--subtle)" : "var(--surface)",
-                      boxShadow: isSelected
-                        ? "0 0 20px rgba(99, 102, 241, 0.2)"
-                        : "var(--shadow-sm)",
-                      cursor: "pointer",
-                      transition: "all 0.2s cubic-bezier(0.4, 0, 0.2, 1)",
-                      position: "relative",
+                      background: isSelectedCloned
+                        ? "linear-gradient(135deg, #8b5cf6, #d946ef)"
+                        : selectedVoice.gender === "female"
+                        ? "linear-gradient(135deg, #f43f5e, #ec4899)"
+                        : "linear-gradient(135deg, #3b82f6, #6366f1)",
                     }}
                   >
-                    <div
-                      style={{
-                        display: "flex",
-                        alignItems: "center",
-                        justifyContent: "space-between",
-                      }}
+                    {isSelectedCloned ? "✨" : ("icon" in selectedVoice ? (selectedVoice as { icon?: string }).icon : undefined) || (selectedVoice.gender === "female" ? "👩" : "👨")}
+                  </div>
+                  <div style={{ minWidth: 0 }}>
+                    <div style={{ fontWeight: 700, fontSize: "15px" }}>{selectedVoice.name}</div>
+                    <div style={{ fontSize: "12px", color: "var(--muted)", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>
+                      {selectedVoice.tag} • {speed}x хурд
+                    </div>
+                  </div>
+                </div>
+                <span style={{ fontSize: "12px", color: "var(--muted)", whiteSpace: "nowrap" }}>
+                  {text.length} тэмдэгт • ~{Math.max(1, Math.ceil(text.length / 15))} сек
+                </span>
+              </div>
+
+              <textarea
+                className="tts-textarea"
+                value={text}
+                onChange={(e) => setText(e.target.value)}
+                placeholder="Уншуулах монгол бичвэрээ энд бичнэ үү..."
+              />
+
+              {/* Quick Sample Pills */}
+              <div style={{ display: "flex", gap: "6px", flexWrap: "wrap", alignItems: "center", marginTop: "10px" }}>
+                <span style={{ fontSize: "11.5px", color: "var(--muted)" }}>Жишээ:</span>
+                {samplePhrases.map((phrase, idx) => (
+                  <button
+                    key={idx}
+                    type="button"
+                    className="suggestion-pill"
+                    style={{ fontSize: "11.5px", padding: "4px 10px" }}
+                    onClick={() => setText(phrase)}
+                  >
+                    {phrase.slice(0, 28)}...
+                  </button>
+                ))}
+              </div>
+
+              {/* Primary CTA + Advanced Audio Drawer Toggle */}
+              <div className="tts-action-row">
+                <button
+                  type="button"
+                  className="btn-primary"
+                  onClick={handleSynthesize}
+                  disabled={loading || !text.trim()}
+                  style={{ padding: "11px 22px", fontSize: "14px", borderRadius: "12px" }}
+                >
+                  <VolumeIcon width={18} height={18} />
+                  <span>{loading ? "Дуу үүсгэж байна..." : `Яриулах (${selectedVoice.name})`}</span>
+                </button>
+
+                <button
+                  type="button"
+                  className="btn-secondary"
+                  style={{ fontSize: "12px", padding: "9px 13px" }}
+                  onClick={() => setShowAdvancedAudio((v) => !v)}
+                >
+                  <span>🎚️ {showAdvancedAudio ? "Тохиргоо хураах" : "Эффект & Хурд"}</span>
+                </button>
+              </div>
+
+              {ttsError && <div className="st-err" style={{ marginTop: "10px" }}>⚠️ {ttsError}</div>}
+
+              {/* Collapsible Advanced DSP & Speed/Pitch Controls */}
+              {showAdvancedAudio && (
+                <div className="tts-adv-panel">
+                  <div style={{ marginBottom: "14px" }}>
+                    <div style={{ fontSize: "12px", fontWeight: 600, marginBottom: "8px", color: "var(--muted)" }}>
+                      Аудио мастеринг эффект:
+                    </div>
+                    <div style={{ display: "flex", gap: "6px", flexWrap: "wrap" }}>
+                      {VOICESTUDIO_PRESETS.map((p) => {
+                        const active = selectedPreset === p.id;
+                        return (
+                          <button
+                            key={p.id}
+                            type="button"
+                            onClick={() => setSelectedPreset(p.id)}
+                            className="btn-secondary"
+                            style={{
+                              padding: "5px 11px",
+                              borderRadius: "9px",
+                              fontSize: "11.5px",
+                              borderColor: active ? "var(--accent)" : undefined,
+                              background: active ? "rgba(99, 102, 241, 0.14)" : undefined,
+                              fontWeight: active ? 700 : 500,
+                            }}
+                            title={p.desc}
+                          >
+                            <span>{p.icon}</span>
+                            <span>{p.label}</span>
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
+
+                  <div className="tts-sliders">
+                    <div>
+                      <div className="tts-slider-head">
+                        <span>Ярианы хурд</span>
+                        <b>{speed}x</b>
+                      </div>
+                      <input type="range" min="0.6" max="1.4" step="0.05" value={speed} onChange={(e) => setSpeed(parseFloat(e.target.value))} style={{ width: "100%" }} />
+                    </div>
+                    <div>
+                      <div className="tts-slider-head">
+                        <span>Өнгө аяс (Pitch)</span>
+                        <b>{pitch}x</b>
+                      </div>
+                      <input type="range" min="0.75" max="1.25" step="0.05" value={pitch} onChange={(e) => setPitch(parseFloat(e.target.value))} style={{ width: "100%" }} />
+                    </div>
+                    {isSelectedCloned && (
+                      <div>
+                        <div className="tts-slider-head">
+                          <span>Тембр ижилсэлт</span>
+                          <b>{Math.round(timbreStrength * 100)}%</b>
+                        </div>
+                        <input type="range" min="0.3" max="1.0" step="0.05" value={timbreStrength} onChange={(e) => setTimbreStrength(parseFloat(e.target.value))} style={{ width: "100%" }} />
+                      </div>
+                    )}
+                  </div>
+                </div>
+              )}
+
+              {/* Inline Audio Player */}
+              {currentAudioUrl && (
+                <div className="tts-player-bar">
+                  <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "8px", gap: "10px" }}>
+                    <span style={{ fontSize: "12.5px", fontWeight: 700 }}>
+                      ✓ {selectedVoice.name} • Бэлэн боллоо
+                    </span>
+                    <a
+                      href={currentAudioUrl}
+                      download={`${selectedVoice.name}-speech.wav`}
+                      className="btn-secondary"
+                      style={{ textDecoration: "none", fontSize: "11.5px", padding: "5px 10px" }}
                     >
-                      <div style={{ display: "flex", alignItems: "center", gap: "10px" }}>
+                      ⬇️ WAV татах
+                    </a>
+                  </div>
+                  <audio ref={audioRef} controls autoPlay src={currentAudioUrl} style={{ width: "100%", height: "38px" }} />
+                </div>
+              )}
+            </div>
+
+            {/* RIGHT: COMPACT SCROLLABLE VOICE PICKER */}
+            <aside className="st-card tts-voice-rail">
+              <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "10px", gap: "8px" }}>
+                <strong style={{ fontSize: "14px" }}>Хоолой сонгох</strong>
+                <button
+                  type="button"
+                  onClick={() => setActiveTab("clone")}
+                  className="btn-secondary"
+                  style={{ fontSize: "11px", padding: "5px 10px" }}
+                >
+                  + Хувилах
+                </button>
+              </div>
+
+              <div className="tts-filter-row">
+                {[
+                  { id: "all", label: `Бүгд (${allVoices.length})` },
+                  { id: "mn", label: "🇲🇳 Монгол" },
+                  { id: "intl", label: "🌐 Бусад" },
+                  { id: "cloned", label: `✨ Миний (${clonedVoices.length})` },
+                ].map((tab) => (
+                  <button
+                    key={tab.id}
+                    type="button"
+                    onClick={() => setVoiceFilter(tab.id as "all" | "mn" | "intl" | "cloned")}
+                    className={voiceFilter === tab.id ? "tts-filter-pill active" : "tts-filter-pill"}
+                  >
+                    {tab.label}
+                  </button>
+                ))}
+              </div>
+
+              <div className="tts-voice-list">
+                {allVoices
+                  .filter((v) => {
+                    const isCloned = v.id.startsWith("cloned_") || v.id.startsWith("voice_");
+                    const cat = "category" in v ? (v as { category?: string }).category : "cloned";
+                    if (voiceFilter === "cloned") return isCloned;
+                    if (voiceFilter === "mn") return !isCloned && cat === "mn";
+                    if (voiceFilter === "intl") return !isCloned && cat === "intl";
+                    return true;
+                  })
+                  .map((voice) => {
+                    const isSelected = selectedVoiceId === voice.id;
+                    const isFemale = voice.gender === "female";
+                    const isCloned = voice.id.startsWith("cloned_") || voice.id.startsWith("voice_");
+                    const customIcon = "icon" in voice ? (voice as { icon?: string }).icon : undefined;
+                    const defPreset = "defaultPreset" in voice ? (voice as { defaultPreset?: string }).defaultPreset : undefined;
+                    return (
+                      <div
+                        key={voice.id}
+                        onClick={() => {
+                          setSelectedVoiceId(voice.id);
+                          if (defPreset) setSelectedPreset(defPreset);
+                        }}
+                        className={isSelected ? "tts-voice-row selected" : "tts-voice-row"}
+                      >
                         <div
+                          className="tts-avatar sm"
                           style={{
-                            width: "38px",
-                            height: "38px",
-                            borderRadius: "50%",
                             background: isCloned
                               ? "linear-gradient(135deg, #8b5cf6, #d946ef)"
                               : isFemale
                               ? "linear-gradient(135deg, #f43f5e, #ec4899)"
                               : "linear-gradient(135deg, #3b82f6, #6366f1)",
-                            display: "flex",
-                            alignItems: "center",
-                            justifyContent: "center",
-                            color: "#fff",
-                            fontSize: "16px",
-                            fontWeight: 700,
-                            boxShadow: isCloned ? "0 0 12px rgba(217, 70, 239, 0.4)" : "none",
                           }}
                         >
                           {isCloned ? "✨" : customIcon || (isFemale ? "👩" : "👨")}
                         </div>
-                        <div>
-                          <div style={{ fontWeight: 700, fontSize: "15px" }}>
-                            {voice.name}
-                          </div>
-                          <span
-                            style={{
-                              fontSize: "11px",
-                              padding: "2px 8px",
-                              borderRadius: "6px",
-                              background: isSelected
-                                ? "rgba(99, 102, 241, 0.15)"
-                                : "var(--subtle)",
-                              color: isSelected ? "var(--accent)" : "var(--muted)",
-                              fontWeight: 600,
+                        <div className="tts-voice-info">
+                          <b>{voice.name}</b>
+                          <small>{voice.tag}</small>
+                        </div>
+                        <div className="tts-voice-btns">
+                          <button
+                            type="button"
+                            className="v-copy-mini"
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              if (isCloned) {
+                                playReferenceSample(voice.sampleUrl || `/api/voice-profiles/${voice.id}/audio`);
+                              } else {
+                                previewVoiceSample(voice.id, voice.name);
+                              }
                             }}
+                            title="Хоолой сонсох"
                           >
-                            {voice.tag}
-                          </span>
+                            ▶
+                          </button>
+                          {isCloned && (
+                            <button
+                              type="button"
+                              className="v-copy-mini"
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                handleDeleteClonedVoice(voice.id);
+                              }}
+                              title="Устгах"
+                            >
+                              ×
+                            </button>
+                          )}
                         </div>
                       </div>
-                      {isSelected && (
-                        <CheckIcon
-                          width={20}
-                          height={20}
-                          style={{ color: "var(--accent)" }}
-                        />
-                      )}
-                    </div>
-
-                    <p
-                      style={{
-                        margin: "10px 0 0",
-                        fontSize: "12px",
-                        color: "var(--muted)",
-                        lineHeight: 1.45,
-                      }}
-                    >
-                      {voice.description}
-                    </p>
-
-                    {isCloned && voice.refText && (
-                      <div
-                        style={{
-                          marginTop: "6px",
-                          fontSize: "11px",
-                          color: "var(--muted)",
-                          fontStyle: "italic",
-                        }}
-                      >
-                        Эх дээж: &ldquo;{voice.refText.slice(0, 48)}&rdquo;
-                      </div>
-                    )}
-
-                    {isCloned ? (
-                      <div
-                        style={{
-                          display: "flex",
-                          alignItems: "center",
-                          justifyContent: "space-between",
-                          marginTop: "10px",
-                          paddingTop: "8px",
-                          borderTop: "1px solid var(--border)",
-                        }}
-                      >
-                        <button
-                          type="button"
-                          onClick={(e) => {
-                            e.stopPropagation();
-                            playReferenceSample(voice.sampleUrl || `/api/voice-profiles/${voice.id}/audio`);
-                          }}
-                          className="btn-secondary"
-                          style={{ fontSize: "11px", padding: "4px 10px" }}
-                          title="Таны бичсэн эх дуу хоолойн дээжийг сонсох"
-                        >
-                          <PlayIcon width={12} height={12} />
-                          <span>Эх хоолой сонсох</span>
-                        </button>
-
-                        <button
-                          type="button"
-                          onClick={(e) => {
-                            e.stopPropagation();
-                            handleDeleteClonedVoice(voice.id);
-                          }}
-                          style={{
-                            background: "none",
-                            color: "var(--muted)",
-                            padding: "4px 6px",
-                            borderRadius: "6px",
-                          }}
-                          title="Хоолойг устгах"
-                        >
-                          <TrashIcon width={14} height={14} />
-                        </button>
-                      </div>
-                    ) : (
-                      <div
-                        style={{
-                          display: "flex",
-                          alignItems: "center",
-                          justifyContent: "flex-start",
-                          marginTop: "10px",
-                          paddingTop: "8px",
-                          borderTop: "1px solid var(--border)",
-                        }}
-                      >
-                        <button
-                          type="button"
-                          onClick={(e) => {
-                            e.stopPropagation();
-                            previewVoiceSample(voice.id, voice.name);
-                          }}
-                          className="btn-secondary"
-                          style={{ fontSize: "11px", padding: "4px 10px" }}
-                          title="Энэ хоолойг сонсож шалгах"
-                        >
-                          <PlayIcon width={12} height={12} />
-                          <span>Хоолой сонсох</span>
-                        </button>
-                      </div>
-                    )}
-                  </div>
-                );
-              })}
-            </div>
-
-            {/* VoiceStudio Audio DSP Presets */}
-            <div style={{ marginTop: "20px", paddingTop: "16px", borderTop: "1px solid var(--border)" }}>
-              <div style={{ fontSize: "13px", fontWeight: 600, marginBottom: "10px" }}>
-                🎚️ VoiceStudio Аудио Мастеринг & Эффект (DSP Preset):
+                    );
+                  })}
               </div>
-              <div style={{ display: "flex", gap: "8px", flexWrap: "wrap" }}>
-                {VOICESTUDIO_PRESETS.map((p) => {
-                  const active = selectedPreset === p.id;
-                  return (
-                    <button
-                      key={p.id}
-                      type="button"
-                      onClick={() => setSelectedPreset(p.id)}
-                      className="btn-secondary"
-                      style={{
-                        padding: "7px 14px",
-                        borderRadius: "10px",
-                        fontSize: "12px",
-                        borderColor: active ? "var(--accent)" : undefined,
-                        background: active ? "rgba(99, 102, 241, 0.14)" : undefined,
-                        fontWeight: active ? 700 : 500,
-                      }}
-                      title={p.desc}
-                    >
-                      <span>{p.icon}</span>
-                      <span>{p.label}</span>
-                    </button>
-                  );
-                })}
-              </div>
-            </div>
-
-            {/* Speed, Pitch & Timbre Strength Controls */}
-            <div
-              style={{
-                display: "grid",
-                gridTemplateColumns: "repeat(auto-fit, minmax(200px, 1fr))",
-                gap: "18px",
-                marginTop: "18px",
-                paddingTop: "16px",
-                borderTop: "1px solid var(--border)",
-              }}
-            >
-              <div>
-                <div
-                  style={{
-                    display: "flex",
-                    justifyContent: "space-between",
-                    fontSize: "13px",
-                    marginBottom: "8px",
-                  }}
-                >
-                  <span>Ярианы хурд</span>
-                  <b>{speed}x</b>
-                </div>
-                <input
-                  type="range"
-                  min="0.6"
-                  max="1.4"
-                  step="0.05"
-                  value={speed}
-                  onChange={(e) => setSpeed(parseFloat(e.target.value))}
-                  style={{ width: "100%" }}
-                />
-              </div>
-
-              <div>
-                <div
-                  style={{
-                    display: "flex",
-                    justifyContent: "space-between",
-                    fontSize: "13px",
-                    marginBottom: "8px",
-                  }}
-                >
-                  <span>Өнгө аяс (Pitch)</span>
-                  <b>{pitch}x</b>
-                </div>
-                <input
-                  type="range"
-                  min="0.75"
-                  max="1.25"
-                  step="0.05"
-                  value={pitch}
-                  onChange={(e) => setPitch(parseFloat(e.target.value))}
-                  style={{ width: "100%" }}
-                />
-              </div>
-
-              {isSelectedCloned && (
-                <div>
-                  <div
-                    style={{
-                      display: "flex",
-                      justifyContent: "space-between",
-                      fontSize: "13px",
-                      marginBottom: "8px",
-                    }}
-                  >
-                    <span>Хоолойн тембр ижилсэлт</span>
-                    <b>{Math.round(timbreStrength * 100)}%</b>
-                  </div>
-                  <input
-                    type="range"
-                    min="0.3"
-                    max="1.0"
-                    step="0.05"
-                    value={timbreStrength}
-                    onChange={(e) => setTimbreStrength(parseFloat(e.target.value))}
-                    style={{ width: "100%" }}
-                  />
-                </div>
-              )}
-            </div>
+            </aside>
           </div>
 
-          {/* Text Input Card */}
-          <div className="settings">
-            <div
-              style={{
-                display: "flex",
-                justifyContent: "space-between",
-                alignItems: "center",
-                marginBottom: "12px",
-              }}
-            >
-              <h2
-                style={{
-                  margin: 0,
-                  display: "flex",
-                  alignItems: "center",
-                  gap: "8px",
-                }}
-              >
-                <SparklesIcon
-                  width={18}
-                  height={18}
-                  style={{ color: "var(--accent)" }}
-                />
-                <span>2. Уншуулах бичвэр</span>
-              </h2>
-              <span style={{ fontSize: "12px", color: "var(--muted)" }}>
-                {text.length} тэмдэгт • ~{Math.ceil(text.length / 15)} сек
-              </span>
-            </div>
-
-            <textarea
-              value={text}
-              onChange={(e) => setText(e.target.value)}
-              placeholder="Уншуулах монгол бичвэрээ энд бичнэ үү..."
-              style={{
-                width: "100%",
-                minHeight: "130px",
-                padding: "16px",
-                background: "var(--subtle)",
-                border: "1px solid var(--border)",
-                borderRadius: "16px",
-                color: "var(--text)",
-                fontSize: "15px",
-                lineHeight: 1.6,
-                resize: "vertical",
-                outline: "none",
-              }}
-            />
-
-            {/* Sample Phrases */}
-            <div
-              style={{
-                display: "flex",
-                gap: "8px",
-                flexWrap: "wrap",
-                marginTop: "14px",
-              }}
-            >
-              <span
-                style={{
-                  fontSize: "12px",
-                  color: "var(--muted)",
-                  alignSelf: "center",
-                }}
-              >
-                Жишээ:
-              </span>
-              {samplePhrases.map((phrase, idx) => (
-                <button
-                  key={idx}
-                  className="suggestion-pill"
-                  onClick={() => setText(phrase)}
-                >
-                  {phrase.slice(0, 32)}...
-                </button>
-              ))}
-            </div>
-
-            {/* Action buttons */}
-            <div
-              style={{
-                marginTop: "20px",
-                display: "flex",
-                gap: "12px",
-                alignItems: "center",
-                flexWrap: "wrap",
-              }}
-            >
-              <button
-                className="btn-primary"
-                onClick={handleSynthesize}
-                disabled={loading || !text.trim()}
-                style={{
-                  display: "inline-flex",
-                  alignItems: "center",
-                  gap: "10px",
-                  padding: "12px 24px",
-                  fontSize: "15px",
-                  borderRadius: "14px",
-                }}
-              >
-                <VolumeIcon width={20} height={20} />
-                <span>
-                  {loading
-                    ? "Дуу үүсгэж байна..."
-                    : `Яриулах (${selectedVoice.name})`}
-                </span>
-              </button>
-
-              {currentAudioUrl && (
-                <button
-                  className="btn-secondary"
-                  onClick={() => {
-                    if (audioRef.current) {
-                      audioRef.current.currentTime = 0;
-                      audioRef.current.play().catch(() => {});
-                    }
-                  }}
-                  style={{
-                    display: "inline-flex",
-                    alignItems: "center",
-                    gap: "8px",
-                    padding: "12px 18px",
-                    borderRadius: "14px",
-                  }}
-                >
-                  <PlayIcon width={16} height={16} />
-                  <span>Дахин сонсох</span>
-                </button>
-              )}
-              {ttsError && (
-                <div
-                  style={{
-                    width: "100%",
-                    marginTop: "12px",
-                    padding: "10px 14px",
-                    borderRadius: "10px",
-                    background: "rgba(239, 68, 68, 0.12)",
-                    border: "1px solid rgba(239, 68, 68, 0.3)",
-                    color: "#fca5a5",
-                    fontSize: "14px",
-                  }}
-                >
-                  ⚠️ {ttsError}
-                </div>
-              )}
-            </div>
-          </div>
-
-          {/* Current Active Player Card */}
-          {currentAudioUrl && (
-            <div
-              className="settings"
-              style={{
-                border: "1px solid rgba(99, 102, 241, 0.35)",
-                background:
-                  "linear-gradient(135deg, rgba(99, 102, 241, 0.07), rgba(168, 85, 247, 0.07))",
-              }}
-            >
-              <div
-                style={{
-                  display: "flex",
-                  justifyContent: "space-between",
-                  alignItems: "center",
-                  marginBottom: "14px",
-                  flexWrap: "wrap",
-                  gap: "12px",
-                }}
-              >
-                <div style={{ display: "flex", alignItems: "center", gap: "12px" }}>
-                  <div
-                    style={{
-                      width: "44px",
-                      height: "44px",
-                      borderRadius: "14px",
-                      background: "var(--accent-gradient)",
-                      display: "flex",
-                      alignItems: "center",
-                      justifyContent: "center",
-                      color: "#fff",
-                    }}
-                  >
-                    <WavesIcon width={22} height={22} />
-                  </div>
-                  <div>
-                    <div style={{ fontWeight: 700, fontSize: "15px" }}>
-                      {selectedVoice.name} • VoiceStudio Гаралт
-                    </div>
-                    <div style={{ fontSize: "12px", color: "var(--muted)" }}>
-                      24kHz Broadcast WAV • Cepstral Timbre Engine
-                    </div>
-                  </div>
-                </div>
-
-                <a
-                  href={currentAudioUrl}
-                  download={`${selectedVoice.name}-speech.wav`}
-                  className="btn-secondary"
-                  style={{ textDecoration: "none", fontSize: "12px" }}
-                >
-                  ⬇️ WAV татах
-                </a>
-              </div>
-
-              <audio
-                ref={audioRef}
-                controls
-                autoPlay
-                src={currentAudioUrl}
-                style={{ width: "100%", height: "42px", borderRadius: "10px" }}
-              />
-            </div>
-          )}
-
-          {/* History */}
+          {/* Recent Generated Audios */}
           {history.length > 0 && (
-            <div className="settings">
-              <h2 style={{ marginBottom: "14px" }}>Саяхан үүсгэсэн дуунууд</h2>
-              <div style={{ display: "flex", flexDirection: "column", gap: "10px" }}>
+            <div className="st-card">
+              <strong style={{ display: "block", fontSize: "14px", marginBottom: "12px" }}>
+                Саяхан үүсгэсэн дуунууд ({history.length})
+              </strong>
+              <div style={{ display: "flex", flexDirection: "column", gap: "8px" }}>
                 {history.map((item) => (
                   <div
                     key={item.id}
@@ -1368,7 +1036,7 @@ export default function TTSPage() {
                       justifyContent: "space-between",
                       alignItems: "center",
                       gap: "12px",
-                      padding: "12px 14px",
+                      padding: "10px 12px",
                       background: "var(--subtle)",
                       borderRadius: "12px",
                       border: "1px solid var(--border)",
@@ -1376,12 +1044,10 @@ export default function TTSPage() {
                     }}
                   >
                     <div style={{ flex: 1, minWidth: "200px" }}>
-                      <div style={{ fontSize: "12px", fontWeight: 700, color: "var(--accent)" }}>
+                      <div style={{ fontSize: "11.5px", fontWeight: 700, color: "var(--accent)" }}>
                         {item.voiceName} • {item.presetLabel}
                       </div>
-                      <div style={{ fontSize: "13px", marginTop: "2px" }}>
-                        {item.text}
-                      </div>
+                      <div style={{ fontSize: "12.5px", marginTop: "2px" }}>{item.text}</div>
                     </div>
                     <audio controls src={item.audioUrl} style={{ height: "34px" }} />
                   </div>
