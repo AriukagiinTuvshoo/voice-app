@@ -156,10 +156,11 @@ export default function HistoryPage() {
 
   return (
     <section className="page">
-      <header className="page-header" style={{ alignItems: "flex-start", gap: "16px" }}>
+      <small>VOICE HISTORY</small>
+      <header className="page-header" style={{ alignItems: "flex-start", gap: "16px", marginBottom: "22px" }}>
         <div>
-          <h2>Ярианы түүх</h2>
-          <p>Таны VOICE систем дээр таниулсан бичвэрүүдийн жагсаалт ба AI тойм.</p>
+          <h1 style={{ margin: "6px 0 8px" }}>Ярианы түүх</h1>
+          <p>Таны ярьсан бүх бичвэрүүдийг хайх, онцлох, AI-аар товчлох болон .TXT татах хэсэг.</p>
         </div>
 
         {records.length > 0 && (
@@ -263,16 +264,21 @@ export default function HistoryPage() {
       )}
 
       {records.length === 0 || filtered.length === 0 ? (
-        <div className="empty-state">
+        <div className="empty-state" style={{ display: "flex", flexDirection: "column", alignItems: "center", gap: "12px" }}>
           <p>
             {records.length === 0
-              ? "Одоогоор ярианы түүх байхгүй байна."
+              ? "Одоогоор ярианы түүх байхгүй байна. Нүүр хуудсаас эсвэл F8 дараад анхны яриагаа эхлүүлээрэй."
               : searchQuery
               ? "Өөр түлхүүр үгээр хайж үзнэ үү."
               : filterMode === "starred"
               ? "Түүхэн дэх одон дээр дарж чухал бичвэрүүдээ энд онцолж хадгална уу."
               : "Шинэ яриа таниулсны дараа таны бичвэрүүд энд автоматаар хадгалагдана."}
           </p>
+          {records.length === 0 && (
+            <a href="/dashboard" className="btn-primary" style={{ fontSize: "13px", textDecoration: "none" }}>
+              🎙️ Нүүр хуудас руу очих
+            </a>
+          )}
         </div>
       ) : (
         <div className="history-list">

@@ -549,41 +549,14 @@ function Shell({ children }: { children: ReactNode }) {
                 fontSize: "12px",
                 padding: "6px 12px",
                 whiteSpace: "nowrap",
-                borderColor: flowbarStatus.visible ? "rgba(16, 185, 129, 0.4)" : undefined,
+                borderColor: flowbarStatus.visible ? "rgba(16, 185, 129, 0.35)" : undefined,
                 background: flowbarStatus.visible ? "rgba(16, 185, 129, 0.08)" : undefined,
               }}
-              title="Дэлгэцийн баруун доод буланд хөвөх жижиг VOICE Капсул цонхыг харуулах / нуух"
+              title="Дэлгэцийн доод ирмэгийн Phantom Wave HUD-г асаах / унтраах"
             >
-              <FlowBarIcon width={15} height={15} />
-              <span>{flowbarStatus.visible ? "Капсул: Идэвхтэй" : "Капсул: Нуусан"}</span>
+              <FlowBarIcon width={14} height={14} />
+              <span>{flowbarStatus.visible ? "HUD: Асаалттай" : "HUD: Унтарсан"}</span>
             </button>
-
-            <button
-              type="button"
-              onClick={resetFlowBarPosition}
-              className="btn-secondary"
-              style={{ fontSize: "12px", padding: "6px 10px", whiteSpace: "nowrap" }}
-              title="VOICE Капсул байрлалыг дэлгэцийн баруун доод буланд шилжүүлж сэргээх"
-            >
-              <span>📍 Байрлал</span>
-            </button>
-
-            <Link
-              href="/lyrics"
-              className="btn-secondary"
-              style={{
-                fontSize: "12px",
-                padding: "7px 12px",
-                textDecoration: "none",
-                display: "inline-flex",
-                alignItems: "center",
-                gap: "6px",
-              }}
-              title="Дуу оруулаад синхрон lyrics, хадмал бичвэр (LRC / SRT) үүсгэх"
-            >
-              <MusicIcon width={15} height={15} style={{ color: "#a855f7" }} />
-              <span>Auto Lyrics</span>
-            </Link>
 
             <LanguageSelect
               value={settings.language}

@@ -647,7 +647,7 @@ export default function TTSPage() {
 
   return (
     <section className="page">
-      <small>VOICESTUDIO AI • ZERO-SHOT TIMBRE & DSP ENGINE</small>
+      <small>VOICESTUDIO AI</small>
       <div
         style={{
           display: "flex",
@@ -658,9 +658,9 @@ export default function TTSPage() {
         }}
       >
         <div>
-          <h1 style={{ margin: "6px 0 10px" }}>Дуу Хоолойн Студи (VoiceStudio)</h1>
-          <p style={{ maxWidth: "660px" }}>
-            Монгол дуу хоолойгоор уншуулах, <b>хүний хоолойн тембр ба формантыг (F₁–F₄) хувилах (Voice Clone)</b> болон студийн <b>Broadcast DSP</b> эффектээр баяжуулах систем.
+          <h1 style={{ margin: "6px 0 10px" }}>Дуу Хоолойн Студи</h1>
+          <p style={{ maxWidth: "620px" }}>
+            Монгол байгалийн хоолойгоор текст уншуулах болон өөрийн дуу хоолойг хувилж хадгалах студи.
           </p>
         </div>
 
@@ -671,8 +671,8 @@ export default function TTSPage() {
           style={{
             display: "inline-flex",
             alignItems: "center",
-            gap: "10px",
-            padding: "8px 16px",
+            gap: "8px",
+            padding: "7px 14px",
             borderRadius: "999px",
             background: serverOnline
               ? "rgba(16, 185, 129, 0.12)"
@@ -686,17 +686,17 @@ export default function TTSPage() {
         >
           <span
             style={{
-              width: "10px",
-              height: "10px",
+              width: "8px",
+              height: "8px",
               borderRadius: "50%",
               background: serverOnline ? "#10b981" : "#f59e0b",
-              boxShadow: serverOnline ? "0 0 10px #10b981" : "0 0 10px #f59e0b",
+              boxShadow: serverOnline ? "0 0 8px #10b981" : "0 0 8px #f59e0b",
               display: "inline-block",
             }}
           />
           <span
             style={{
-              fontSize: "13px",
+              fontSize: "12px",
               fontWeight: 600,
               color: serverOnline ? "#10b981" : "#d97706",
             }}
@@ -704,8 +704,8 @@ export default function TTSPage() {
             {checkingServer
               ? "Шалгаж байна..."
               : serverOnline
-              ? "VoiceStudio Сервер Бэлэн (localhost:8000)"
-              : "Сервер унтарсан (run-tts.bat)"}
+              ? "Студи бэлэн"
+              : "Сервер холбогдоогүй"}
           </span>
         </div>
       </div>

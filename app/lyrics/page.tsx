@@ -664,18 +664,14 @@ export default function LyricsPage() {
   };
 
   return (
-    <div className="content-container" style={{ maxWidth: "1080px", margin: "0 auto", padding: "24px" }}>
+    <section className="page">
+      <small>AUTO LYRICS & KARAOKE</small>
       {/* Header */}
-      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", marginBottom: "24px" }}>
+      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", gap: "16px", flexWrap: "wrap", marginBottom: "22px" }}>
         <div>
-          <div style={{ display: "flex", alignItems: "center", gap: "10px" }}>
-            <div style={{ padding: "8px", background: "rgba(99, 102, 241, 0.15)", borderRadius: "10px", color: "var(--primary, #6366f1)" }}>
-              <MusicIcon width={24} height={24} />
-            </div>
-            <h1 style={{ fontSize: "1.75rem", fontWeight: 700, margin: 0 }}>Auto Lyrics & Subtitle Studio</h1>
-          </div>
-          <p style={{ color: "var(--text-muted, #888)", marginTop: "6px", fontSize: "0.95rem" }}>
-            Дуу хөгжим болон видеоноос үгийн түвшний синхрончлолтой (.LRC) болон хадмал (.SRT / .VTT) автоматаар үүсгэх.
+          <h1 style={{ margin: "6px 0 8px" }}>Auto Lyrics & Хадмал</h1>
+          <p style={{ maxWidth: "640px" }}>
+            Дуу, видеоноос (2 GB хүртэл) синхрон үг (.LRC), хадмал (.SRT / .VTT) болон караоке MP4 видео автоматаар үүсгэнэ.
           </p>
         </div>
 
@@ -691,10 +687,10 @@ export default function LyricsPage() {
       <div
         className="card"
         style={{
-          background: "var(--bg-card, #1e1e24)",
-          borderRadius: "14px",
-          padding: "20px",
-          border: "1px solid var(--border-color, rgba(255,255,255,0.08))",
+          background: "var(--surface)",
+          borderRadius: "18px",
+          padding: "22px",
+          border: "1px solid var(--border)",
           marginBottom: "24px",
         }}
       >
@@ -1321,6 +1317,6 @@ export default function LyricsPage() {
           </div>
         </div>
       )}
-    </div>
+    </section>
   );
 }
