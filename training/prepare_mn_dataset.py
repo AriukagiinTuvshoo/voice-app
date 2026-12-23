@@ -54,16 +54,13 @@ def find_ffmpeg() -> str:
 
 def download_youtube_audio(url: str, out_dir: Path) -> Path:
     yt_dlp = shutil.which("yt-dlp")
-    if not yt_dlp:
-        raise RuntimeError(
-            "yt-dlp суугаагүй байна. Суулгах бол: `pip install yt-dlp` ажиллуулна уу."
-        )
     out_tpl = str(out_dir / "source.%(ext)s")
-    cmd = [
-        yt_dlp,
+    base_cmd = [yt_dlp] if yt_dlp else [sys.executable, "-m", "yt_dlp"]
+    cmd = base_cmd + [
         "-x",
         "--audio-format", "wav",
         "--audio-quality", "0",
+        "--ffmpeg-location", str(Path(find_ffmpeg()).parent),
         "--no-playlist",
         "-o", out_tpl,
         url,
