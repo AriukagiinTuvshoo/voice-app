@@ -46,6 +46,7 @@ SETTING_CHOICES: Dict[str, Set[str]] = {
     "hotkey": {
         "ctrl_alt",
         "f8",
+        "right_ctrl",
         "ctrl_shift",
         "alt_shift",
         "ctrl_space",
@@ -93,6 +94,7 @@ LANG_LABELS: Dict[str, str] = {
 
 HOTKEY_NAMES: Dict[str, str] = {
     "f8": "F8",
+    "right_ctrl": "Баруун Ctrl",
     "ctrl_alt": "Ctrl+Alt",
     "ctrl_shift": "Ctrl+Shift",
     "alt_shift": "Alt+Shift",

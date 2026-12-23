@@ -56,16 +56,17 @@ goto wait_loop
 
 :open_window
 set "APP_URL=http://127.0.0.1:8000/dashboard"
+set "APP_PROFILE=%LOCALAPPDATA%\VOICE\app-profile"
 if exist "%ProgramFiles(x86)%\Microsoft\Edge\Application\msedge.exe" (
-    start "" "%ProgramFiles(x86)%\Microsoft\Edge\Application\msedge.exe" --app=%APP_URL% --window-size=1280,820
+    start "" "%ProgramFiles(x86)%\Microsoft\Edge\Application\msedge.exe" --app=%APP_URL% --user-data-dir="%APP_PROFILE%" --window-size=1180,780 --class=VOICEApp
     exit /b 0
 )
 if exist "%ProgramFiles%\Microsoft\Edge\Application\msedge.exe" (
-    start "" "%ProgramFiles%\Microsoft\Edge\Application\msedge.exe" --app=%APP_URL% --window-size=1280,820
+    start "" "%ProgramFiles%\Microsoft\Edge\Application\msedge.exe" --app=%APP_URL% --user-data-dir="%APP_PROFILE%" --window-size=1180,780 --class=VOICEApp
     exit /b 0
 )
 if exist "%ProgramFiles%\Google\Chrome\Application\chrome.exe" (
-    start "" "%ProgramFiles%\Google\Chrome\Application\chrome.exe" --app=%APP_URL% --window-size=1280,820
+    start "" "%ProgramFiles%\Google\Chrome\Application\chrome.exe" --app=%APP_URL% --user-data-dir="%APP_PROFILE%" --window-size=1180,780 --class=VOICEApp
     exit /b 0
 )
 start "" "%APP_URL%"

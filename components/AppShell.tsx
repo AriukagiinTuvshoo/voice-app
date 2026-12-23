@@ -32,6 +32,7 @@ import { BrowserSpeechRecognizer, isBrowserSpeechSupported } from "@/lib/speech-
 import { processTranscriptText, getTextStats } from "@/lib/text-processor";
 import { HistoryStore } from "@/lib/history-store";
 import { SpellCheckClient } from "@/lib/spellcheck-client";
+import { HomeDashboard, FileToTextView } from "./HomeDashboard";
 import {
   MicIcon,
   PlusIcon,
@@ -355,7 +356,7 @@ function Provider({ children }: { children: ReactNode }) {
 }
 
 const navItems = [
-  { href: "/dashboard", label: "Шинэ яриа", icon: PlusIcon },
+  { href: "/dashboard", label: "Нүүр", icon: PlusIcon },
   { href: "/tts", label: "VoiceStudio", icon: VolumeIcon },
   { href: "/lyrics", label: "Auto Lyrics & Хадмал", icon: MusicIcon },
   { href: "/history", label: "Түүх", icon: HistoryIcon },
@@ -427,14 +428,29 @@ function Shell({ children }: { children: ReactNode }) {
           })}
         </nav>
 
-        <div className="side-note" style={{ flexDirection: "column", alignItems: "flex-start", gap: "6px" }}>
-          <div style={{ display: "flex", alignItems: "center", gap: "8px" }}>
-            <span className="status-dot" />
-            <b style={{ color: "var(--text)", fontSize: "12px" }}>VoiceStudio AI Бэлэн</b>
+        <div style={{ marginTop: "auto" }}>
+          <button
+            type="button"
+            className="theme-toggle-btn"
+            onClick={() => update("theme", settings.theme === "light" ? "dark" : "light")}
+            title="Цайвар болон харанхуй горим солих"
+          >
+            <span>{settings.theme === "light" ? "☀️ Цайвар горим" : "🌙 Харанхуй горим"}</span>
+            <span style={{ opacity: 0.65, fontSize: "11px" }}>Солих</span>
+          </button>
+
+          <div className="side-note" style={{ flexDirection: "column", alignItems: "flex-start", gap: "6px", marginTop: 0 }}>
+            <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", width: "100%" }}>
+              <div style={{ display: "flex", alignItems: "center", gap: "8px" }}>
+                <span className="status-dot" />
+                <b style={{ color: "var(--text)", fontSize: "12px" }}>Бэлэн</b>
+              </div>
+              <span style={{ fontSize: "11px", opacity: 0.65 }}>VOICE 1.4.3</span>
+            </div>
+            <span style={{ fontSize: "11px", lineHeight: 1.4 }}>
+              Дурын цонхонд <kbd>{settings.desktopHotkey === "right_ctrl" ? "Баруун Ctrl" : settings.desktopHotkey === "f8" ? "F8" : "Ctrl+Alt"}</kbd> дарж ярьж бичнэ.
+            </span>
           </div>
-          <span style={{ fontSize: "11px", lineHeight: 1.4 }}>
-            Word / Facebook дээр <kbd>Ctrl+Alt</kbd> дарж шууд ярьж бичнэ.
-          </span>
         </div>
       </aside>
 
@@ -483,6 +499,7 @@ function Shell({ children }: { children: ReactNode }) {
             </span>
             <kbd style={{ whiteSpace: "nowrap" }}>
               {
+                settings.desktopHotkey === "right_ctrl" ? "Баруун Ctrl" :
                 settings.desktopHotkey === "f8" ? "F8" :
                 settings.desktopHotkey === "ctrl_shift" ? "Ctrl + Shift" :
                 settings.desktopHotkey === "alt_shift" ? "Alt + Shift" :
@@ -627,6 +644,7 @@ export function Workspace() {
   const [state, setState] = useState<RecordingState>("idle");
   const [seconds, setSeconds] = useState(0);
   const [rawText, setRawText] = useState("");
+  const [workspaceMode, setWorkspaceMode] = useState<"home" | "mic" | "file">("home");
   const [livePreview, setLivePreview] = useState("");
   const [editing, setEditing] = useState(false);
   const [errorMessage, setErrorMessage] = useState("");
@@ -1095,6 +1113,60 @@ export function Workspace() {
 
   return (
     <section className="workspace">
+      <div className="mode-switcher" role="tablist" aria-label="Ажлын горим">
+        <button
+          type="button"
+          role="tab"
+          aria-selected={workspaceMode === "home"}
+          className={workspaceMode === "home" ? "mode-tab active" : "mode-tab"}
+          onClick={() => setWorkspaceMode("home")}
+        >
+          <span>🏠</span>
+          <span>Нүүр</span>
+        </button>
+        <button
+          type="button"
+          role="tab"
+          aria-selected={workspaceMode === "mic"}
+          className={workspaceMode === "mic" ? "mode-tab active" : "mode-tab"}
+          onClick={() => setWorkspaceMode("mic")}
+        >
+          <span>🎙️</span>
+          <span>Микрофоноос текст</span>
+        </button>
+        <button
+          type="button"
+          role="tab"
+          aria-selected={workspaceMode === "file"}
+          className={workspaceMode === "file" ? "mode-tab active" : "mode-tab"}
+          onClick={() => setWorkspaceMode("file")}
+        >
+          <span>🎵</span>
+          <span>Файлаас текст</span>
+        </button>
+      </div>
+
+      {workspaceMode === "home" && (
+        <HomeDashboard
+          hotkey={settings.desktopHotkey || "f8"}
+          onOpenFileMode={() => setWorkspaceMode("file")}
+          onOpenMicMode={() => setWorkspaceMode("mic")}
+        />
+      )}
+
+      {workspaceMode === "file" && (
+        <FileToTextView
+          defaultLanguage={settings.language}
+          onUseInWorkspace={(txt) => {
+            setRawText(txt);
+            setWorkspaceText(txt);
+            setWorkspaceMode("mic");
+          }}
+        />
+      )}
+
+      {workspaceMode === "mic" && (
+      <>
       <div className="heading" style={{ marginBottom: "22px" }}>
         <div>
           <small>VOICE INTELLIGENCE STUDIO — Ухаалаг Дуу Хоолойн Орчин</small>
@@ -1683,6 +1755,8 @@ export function Workspace() {
           Студи <b>VoiceStudio AI</b>
         </span>
       </div>
+      </>
+      )}
     </section>
   );
 }
@@ -1913,6 +1987,7 @@ export function SettingsPanel() {
             }}
           >
             <option value="f8">F8 (Санал болгох — Chrome Omnibox, Word, Notepad-д 100% найдвартай)</option>
+            <option value="right_ctrl">Баруун Ctrl (Right Ctrl — нэг гараар дарахад хамгийн эвтэйхэн)</option>
             <option value="ctrl_alt">Ctrl + Alt (Хосолсон товчлуур)</option>
             <option value="ctrl_shift">Ctrl + Shift</option>
             <option value="alt_shift">Alt + Shift</option>

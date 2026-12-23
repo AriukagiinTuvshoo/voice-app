@@ -2700,6 +2700,13 @@ def _process_native_recording() -> None:
             FLOWBAR_STATE["last_text"] = text
             FLOWBAR_STATE["last_timestamp"] = int(time.time() * 1000)
             FLOWBAR_STATE["status"] = "success"
+            try:
+                _record_usage_stat(
+                    seconds=max(1, int(round(audio_np.size / 16000.0))),
+                    words=len(text.split()),
+                )
+            except Exception:
+                pass
             if cfg.get("auto_insert_text", True):
                 insert_text_to_active_window(text, _target_hwnd)
             play_sound_cue("finish")
@@ -2805,10 +2812,11 @@ def _native_audio_hotkey_worker() -> None:
                         FLOWBAR_STATE["target_window"] = _last_external_title or _last_active_title
 
             hk_mode = SERVER_SETTINGS.get("hotkey", "f8")
+            rctrl_down = bool(user32.GetAsyncKeyState(VK_RCONTROL) & 0x8000)
             ctrl_down = bool(
                 (user32.GetAsyncKeyState(VK_CONTROL) & 0x8000)
                 or (user32.GetAsyncKeyState(VK_LCONTROL) & 0x8000)
-                or (user32.GetAsyncKeyState(VK_RCONTROL) & 0x8000)
+                or rctrl_down
             )
             alt_down = bool(
                 (user32.GetAsyncKeyState(VK_MENU) & 0x8000)
@@ -2839,7 +2847,9 @@ def _native_audio_hotkey_worker() -> None:
             else:
                 is_ctrl_alt = bool(ctrl_down and alt_down and not shift_down)
 
-            if hk_mode == "f9":
+            if hk_mode == "right_ctrl":
+                hotkey_down = is_ctrl_alt or (rctrl_down and not alt_down and not shift_down)
+            elif hk_mode == "f9":
                 hotkey_down = is_ctrl_alt or f9_down
             elif hk_mode == "f10":
                 hotkey_down = is_ctrl_alt or f10_down
@@ -3699,23 +3709,122 @@ async def tts(req: TTSRequest):
         raise HTTPException(status_code=500, detail=f"TTS synthesis error: {str(e)}")
 
 
+USAGE_STATS_FILE = os.path.join(USER_DATA_DIR, "usage_stats.json")
+_USAGE_STATS_LOCK = threading.Lock()
+
+
+def _load_usage_stats() -> dict:
+    try:
+        if os.path.isfile(USAGE_STATS_FILE):
+            with open(USAGE_STATS_FILE, "r", encoding="utf-8") as f:
+                data = json.load(f)
+                if isinstance(data, dict) and isinstance(data.get("days"), dict):
+                    return data
+    except Exception:
+        pass
+    return {"days": {}}
+
+
+def _record_usage_stat(seconds: int, words: int) -> None:
+    if seconds <= 0 and words <= 0:
+        return
+    day_key = time.strftime("%Y-%m-%d")
+    with _USAGE_STATS_LOCK:
+        data = _load_usage_stats()
+        days = data.setdefault("days", {})
+        entry = days.get(day_key) or {"seconds": 0, "words": 0, "count": 0}
+        entry["seconds"] = int(entry.get("seconds", 0)) + max(1, int(seconds))
+        entry["words"] = int(entry.get("words", 0)) + max(0, int(words))
+        entry["count"] = int(entry.get("count", 0)) + 1
+        days[day_key] = entry
+        os.makedirs(USER_DATA_DIR, exist_ok=True)
+        tmp = USAGE_STATS_FILE + ".tmp"
+        with open(tmp, "w", encoding="utf-8") as f:
+            json.dump(data, f, ensure_ascii=False, indent=2)
+        os.replace(tmp, USAGE_STATS_FILE)
+
+
+@app.get("/api/stats")
+def api_get_usage_stats():
+    """Return daily speaking analytics for the Home Dashboard (today, 30d, total, 90-day daily series)."""
+    import datetime as _dt
+    with _USAGE_STATS_LOCK:
+        data = _load_usage_stats()
+    days_map = data.get("days", {})
+    today = _dt.date.today()
+    today_key = today.isoformat()
+    today_entry = days_map.get(today_key) or {"seconds": 0, "words": 0, "count": 0}
+
+    last30_sec = last30_words = last30_cnt = 0
+    total_sec = total_words = total_cnt = 0
+    for k, v in days_map.items():
+        if not isinstance(v, dict):
+            continue
+        s = int(v.get("seconds", 0))
+        w = int(v.get("words", 0))
+        c = int(v.get("count", 0))
+        total_sec += s
+        total_words += w
+        total_cnt += c
+        try:
+            d = _dt.date.fromisoformat(k)
+            if (today - d).days < 30:
+                last30_sec += s
+                last30_words += w
+                last30_cnt += c
+        except Exception:
+            pass
+
+    series = []
+    for offset in range(89, -1, -1):
+        d = today - _dt.timedelta(days=offset)
+        dk = d.isoformat()
+        v = days_map.get(dk) or {}
+        series.append({
+            "date": dk,
+            "label": f"{d.month:02d}.{d.day:02d}",
+            "seconds": int(v.get("seconds", 0)),
+            "words": int(v.get("words", 0)),
+            "count": int(v.get("count", 0)),
+        })
+
+    return {
+        "today": {
+            "seconds": int(today_entry.get("seconds", 0)),
+            "words": int(today_entry.get("words", 0)),
+            "count": int(today_entry.get("count", 0)),
+        },
+        "last30": {"seconds": last30_sec, "words": last30_words, "count": last30_cnt},
+        "total": {"seconds": total_sec, "words": total_words, "count": total_cnt},
+        "series": series,
+    }
+
+
 @app.post("/transcribe")
+@app.post("/api/transcribe")
 async def transcribe(
     audio: UploadFile = File(...),
-    language: str = Form("mn"),
+    language: str = Form("auto"),
 ):
-    content = await audio.read(MAX_UPLOAD_BYTES + 1)
-    if len(content) > MAX_UPLOAD_BYTES:
-        raise HTTPException(status_code=413, detail="Аудио файл хэт том байна (дээд тал нь 25 MB).")
+    max_file_bytes = 200 * 1024 * 1024  # Support up to 200 MB audio/video recordings
+    content = await audio.read(max_file_bytes + 1)
+    if len(content) > max_file_bytes:
+        raise HTTPException(status_code=413, detail="Аудио/видео файл хэт том байна (дээд тал нь 200 MB).")
     if not content or len(content) < 500:
         return {"text": "", "error": "Аудио хэт богино эсвэл хоосон байна."}
 
-    text, err = transcribe_wav_bytes(content, language=language)
+    loop = asyncio.get_running_loop()
+    text, err = await loop.run_in_executor(_HEAVY_EXECUTOR, transcribe_wav_bytes, content, language)
     if text:
         cfg = load_server_settings()
         if cfg.get("custom_snippets", True) and cfg.get("snippets"):
             text = apply_voice_snippets(text, cfg.get("snippets", {}))
-        return {"text": text, "engine": f"Google Neural STT ({language})"}
+        try:
+            samples_len = max(1, int(len(content) / 32000))
+            _record_usage_stat(seconds=min(3600, samples_len), words=len(text.split()))
+        except Exception:
+            pass
+        return {"text": text, "engine": f"VOICE Neural STT ({language})"}
     return {"text": "", "error": err or "Яриа танигдсангүй."}
 
 
