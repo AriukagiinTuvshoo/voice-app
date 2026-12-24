@@ -3595,7 +3595,7 @@ async def tts(req: TTSRequest):
                 float(req.speed or 1.0),
             )
             if preset_id != "raw" and samples.size > 0:
-                samples = apply_broadcast_dsp(samples, sr, preset=preset_id)
+                samples = apply_voicestudio_dsp(samples, sr, preset_id=preset_id)
             wav_bytes = encode_wav_bytes(samples, sr)
             return Response(
                 content=wav_bytes,
