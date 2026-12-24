@@ -3521,46 +3521,6 @@ def api_flowbar_resume():
     return {"status": "ok", "is_paused": False}
 
 
-@app.get("/api/tts/local-models")
-def api_list_local_piper_models():
-    from piper_local_tts import list_piper_models
-    return {"models": list_piper_models(USER_DATA_DIR)}
-
-
-@app.post("/api/tts/local-models")
-async def api_upload_local_piper_model(
-    onnx_file: UploadFile = File(...),
-    config_file: UploadFile = File(...),
-    name: str = Form("Миний монгол хоолой"),
-):
-    from piper_local_tts import save_piper_model
-    max_onnx_bytes = 250 * 1024 * 1024  # 250 MB cap
-    onnx_bytes = await onnx_file.read(max_onnx_bytes + 1)
-    if len(onnx_bytes) > max_onnx_bytes or len(onnx_bytes) < 1024:
-        raise HTTPException(status_code=400, detail=".onnx файл хэт жижиг эсвэл 250 MB-аас их байна.")
-    cfg_bytes = await config_file.read(2 * 1024 * 1024)
-    if not cfg_bytes:
-        raise HTTPException(status_code=400, detail=".onnx.json тохиргооны файл хоосон байна.")
-    try:
-        model_info = save_piper_model(
-            USER_DATA_DIR,
-            onnx_bytes=onnx_bytes,
-            config_bytes=cfg_bytes,
-            display_name=name,
-            filename_hint=onnx_file.filename or "my_mn_voice.onnx",
-        )
-        return {"status": "ok", "model": model_info}
-    except ValueError as ve:
-        raise HTTPException(status_code=400, detail=str(ve))
-
-
-@app.delete("/api/tts/local-models/{model_id}")
-def api_delete_local_piper_model(model_id: str):
-    from piper_local_tts import delete_piper_model
-    ok = delete_piper_model(USER_DATA_DIR, model_id)
-    return {"deleted": ok, "id": model_id}
-
-
 @app.post("/insert-text")
 def api_insert_text(req: InsertTextRequest):
     if len(req.text) > MAX_INSERT_CHARS:
@@ -3578,36 +3538,6 @@ async def tts(req: TTSRequest):
     voice_id = (req.voice or "mn-MN-YesuiNeural").strip()
     preset_id = (req.preset or "broadcast").strip().lower()
     timbre_strength = float(np.clip(req.timbreStrength if req.timbreStrength is not None else 0.92, 0.0, 1.0))
-
-    # Native 100% Offline Piper ONNX voice model (user-trained on Kaggle or local)
-    if voice_id.startswith("piper_"):
-        try:
-            from piper_local_tts import synthesize_piper_wav
-            raw_clean = re.sub(r"<[^>]+>", "", text).strip()
-            spoken_txt = prepare_tts_text_for_voice(raw_clean, "mn-MN-YesuiNeural")
-            loop = asyncio.get_running_loop()
-            samples, sr = await loop.run_in_executor(
-                _HEAVY_EXECUTOR,
-                synthesize_piper_wav,
-                USER_DATA_DIR,
-                voice_id,
-                spoken_txt,
-                float(req.speed or 1.0),
-            )
-            if preset_id != "raw" and samples.size > 0:
-                samples = apply_voicestudio_dsp(samples, sr, preset_id=preset_id)
-            wav_bytes = encode_wav_bytes(samples, sr)
-            return Response(
-                content=wav_bytes,
-                media_type="audio/wav",
-                headers={
-                    "X-TTS-Engine": "piper-local-onnx",
-                    "X-TTS-Voice": voice_id,
-                    "X-TTS-Preset": preset_id,
-                },
-            )
-        except Exception as piper_err:
-            raise HTTPException(status_code=500, detail=f"Оффлайн ONNX хоолой уншихад алдаа: {piper_err}")
 
     clone_profile = CLONED_VOICES_DB.get(voice_id)
     if not clone_profile and req.cloneProfile and isinstance(req.cloneProfile, dict):

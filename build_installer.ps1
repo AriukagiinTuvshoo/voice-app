@@ -64,7 +64,7 @@ New-Item -ItemType Directory -Path $distDir -Force | Out-Null
 
 $coreFiles = @(
     "Install-VOICE.bat", "Start-VOICE.bat", "Uninstall-VOICE.bat", "Diagnose-VOICE.bat",
-    "make-shortcut.ps1", "dsp_compat.py", "crimson_hud.py", "piper_local_tts.py", "tts_server.py", "voice_core.py", "voice_dsp.py",
+    "make-shortcut.ps1", "dsp_compat.py", "crimson_hud.py", "tts_server.py", "voice_core.py", "voice_dsp.py",
     "mongolian_grammar.py", "voice_cloning.py", "audio_separator.py", "karaoke_ass.py",
     "auto_updater.py", "diagnose_flowbar.py",
     "requirements.txt", "requirements-tray.txt", "requirements-offline.txt",

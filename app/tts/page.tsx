@@ -253,12 +253,6 @@ export default function TTSPage() {
 
   // Voice Cloning State (VoiceStudio)
   const [clonedVoices, setClonedVoices] = useState<ClonedVoice[]>([]);
-  const [localOnnxVoices, setLocalOnnxVoices] = useState<Array<{ id: string; name: string; tag: string; description: string; size_mb: number; gender: "female" | "male" }>>([]);
-  const [onnxName, setOnnxName] = useState("Миний монгол хоолой");
-  const [onnxFile, setOnnxFile] = useState<File | null>(null);
-  const [onnxConfigFile, setOnnxConfigFile] = useState<File | null>(null);
-  const [uploadingOnnx, setUploadingOnnx] = useState(false);
-  const [onnxStatusMsg, setOnnxStatusMsg] = useState("");
   const [cloneName, setCloneName] = useState("Миний хоолой");
   const [isRecordingSample, setIsRecordingSample] = useState(false);
   const [sampleBlob, setSampleBlob] = useState<Blob | null>(null);
@@ -338,48 +332,7 @@ export default function TTSPage() {
       } catch {}
     };
     loadClones();
-    fetch("/api/tts/local-models")
-      .then((r) => (r.ok ? r.json() : null))
-      .then((d) => {
-        if (d && Array.isArray(d.models)) setLocalOnnxVoices(d.models);
-      })
-      .catch(() => {});
   }, []);
-
-  const handleUploadOnnxVoice = async () => {
-    if (!onnxFile || !onnxConfigFile || uploadingOnnx) return;
-    setUploadingOnnx(true);
-    setOnnxStatusMsg("");
-    try {
-      const fd = new FormData();
-      fd.append("onnx_file", onnxFile);
-      fd.append("config_file", onnxConfigFile);
-      fd.append("name", onnxName.trim() || "Миний монгол хоолой");
-      const res = await fetch("/api/tts/local-models", { method: "POST", body: fd });
-      const data = await res.json();
-      if (!res.ok) throw new Error(data.detail || "ONNX загвар оруулахад алдаа гарлаа.");
-      if (data.model) {
-        setLocalOnnxVoices((prev) => [data.model, ...prev.filter((m) => m.id !== data.model.id)]);
-        setSelectedVoiceId(data.model.id);
-        setOnnxFile(null);
-        setOnnxConfigFile(null);
-        setOnnxStatusMsg(`✅ "${data.model.name}" амжилттай нэмэгдлээ! Одоо "Текст уншуулах" таб дээр сонгоод шууд уншуулаарай.`);
-      }
-    } catch (e: unknown) {
-      setOnnxStatusMsg(`⚠️ ${e instanceof Error ? e.message : "Алдаа гарлаа."}`);
-    } finally {
-      setUploadingOnnx(false);
-    }
-  };
-
-  const handleDeleteOnnxVoice = async (id: string) => {
-    if (!confirm("Энэ оффлайн ONNX хоолойн загварыг устгах уу?")) return;
-    try {
-      await fetch(`/api/tts/local-models/${encodeURIComponent(id)}`, { method: "DELETE" });
-      setLocalOnnxVoices((prev) => prev.filter((m) => m.id !== id));
-      if (selectedVoiceId === id) setSelectedVoiceId("mn-MN-YesuiNeural");
-    } catch {}
-  };
 
   const saveClonedVoices = (voices: ClonedVoice[]) => {
     setClonedVoices(voices);
@@ -413,17 +366,6 @@ export default function TTSPage() {
   }, []);
 
   const allVoices = [
-    ...localOnnxVoices.map((m) => ({
-      id: m.id,
-      name: m.name,
-      gender: m.gender || ("female" as const),
-      category: "cloned" as const,
-      icon: "🧠",
-      description: `${m.description} (${m.size_mb} MB)`,
-      tag: m.tag || "Оффлайн ONNX",
-      refText: undefined as string | undefined,
-      sampleUrl: undefined as string | undefined,
-    })),
     ...DEFAULT_VOICES,
     ...clonedVoices.map((c) => ({
       id: c.id,
@@ -988,7 +930,7 @@ export default function TTSPage() {
                   { id: "all", label: `Бүгд (${allVoices.length})` },
                   { id: "mn", label: "🇲🇳 Монгол" },
                   { id: "intl", label: "🌐 Бусад" },
-                  { id: "cloned", label: `✨ Миний (${clonedVoices.length + localOnnxVoices.length})` },
+                  { id: "cloned", label: `✨ Миний (${clonedVoices.length})` },
                 ].map((tab) => (
                   <button
                     key={tab.id}
@@ -1004,7 +946,7 @@ export default function TTSPage() {
               <div className="tts-voice-list">
                 {allVoices
                   .filter((v) => {
-                    const isCloned = v.id.startsWith("cloned_") || v.id.startsWith("voice_") || v.id.startsWith("piper_");
+                    const isCloned = v.id.startsWith("cloned_") || v.id.startsWith("voice_");
                     const cat = "category" in v ? (v as { category?: string }).category : "cloned";
                     if (voiceFilter === "cloned") return isCloned;
                     if (voiceFilter === "mn") return !isCloned && cat === "mn";
@@ -1014,8 +956,7 @@ export default function TTSPage() {
                   .map((voice) => {
                     const isSelected = selectedVoiceId === voice.id;
                     const isFemale = voice.gender === "female";
-                    const isPiper = voice.id.startsWith("piper_");
-                    const isCloned = voice.id.startsWith("cloned_") || voice.id.startsWith("voice_") || isPiper;
+                    const isCloned = voice.id.startsWith("cloned_") || voice.id.startsWith("voice_");
                     const customIcon = "icon" in voice ? (voice as { icon?: string }).icon : undefined;
                     const defPreset = "defaultPreset" in voice ? (voice as { defaultPreset?: string }).defaultPreset : undefined;
                     return (
@@ -1049,9 +990,7 @@ export default function TTSPage() {
                             className="v-copy-mini"
                             onClick={(e) => {
                               e.stopPropagation();
-                              if (isPiper) {
-                                previewVoiceSample(voice.id, voice.name);
-                              } else if (isCloned) {
+                              if (isCloned) {
                                 playReferenceSample(voice.sampleUrl || `/api/voice-profiles/${voice.id}/audio`);
                               } else {
                                 previewVoiceSample(voice.id, voice.name);
@@ -1067,11 +1006,7 @@ export default function TTSPage() {
                               className="v-copy-mini"
                               onClick={(e) => {
                                 e.stopPropagation();
-                                if (isPiper) {
-                                  handleDeleteOnnxVoice(voice.id);
-                                } else {
-                                  handleDeleteClonedVoice(voice.id);
-                                }
+                                handleDeleteClonedVoice(voice.id);
                               }}
                               title="Устгах"
                             >
@@ -1253,55 +1188,7 @@ export default function TTSPage() {
       )}
 
       {activeTab === "clone" && (
-        <div className="st-stack" style={{ marginTop: "20px" }}>
-          {/* Kaggle / Local Trained Piper ONNX Voice Importer */}
-          <div className="st-card">
-            <div className="st-card-head">
-              <div>
-                <h2>🧠 Өөрийн сургасан Монгол хоолой (.onnx) оруулах</h2>
-                <p>Kaggle дээр сургасан <code>my_mn_voice.onnx</code> болон <code>my_mn_voice.onnx.json</code> файлаа энд оруулмагц 100% оффлайн, 0.1 сек хурдтай уншина.</p>
-              </div>
-              <span className="v-tag">{localOnnxVoices.length} загвар суусан</span>
-            </div>
-
-            <div className="st-inline-form" style={{ marginBottom: "12px" }}>
-              <input
-                type="text"
-                className="st-input"
-                placeholder="Хоолойн нэр (жнь: Миний монгол хоолой)"
-                value={onnxName}
-                onChange={(e) => setOnnxName(e.target.value)}
-              />
-            </div>
-
-            <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(220px, 1fr))", gap: "10px", marginBottom: "12px" }}>
-              <label className="st-subbox" style={{ marginTop: 0, cursor: "pointer" }}>
-                <span style={{ display: "block", fontSize: "12px", fontWeight: 600, marginBottom: "4px" }}>1. Загварын файл (.onnx)</span>
-                <small style={{ color: "var(--muted)" }}>{onnxFile ? `✓ ${onnxFile.name}` : "my_mn_voice.onnx сонгох..."}</small>
-                <input type="file" accept=".onnx" style={{ display: "none" }} onChange={(e) => setOnnxFile(e.target.files?.[0] || null)} />
-              </label>
-
-              <label className="st-subbox" style={{ marginTop: 0, cursor: "pointer" }}>
-                <span style={{ display: "block", fontSize: "12px", fontWeight: 600, marginBottom: "4px" }}>2. Тохиргооны файл (.onnx.json)</span>
-                <small style={{ color: "var(--muted)" }}>{onnxConfigFile ? `✓ ${onnxConfigFile.name}` : "my_mn_voice.onnx.json сонгох..."}</small>
-                <input type="file" accept=".json" style={{ display: "none" }} onChange={(e) => setOnnxConfigFile(e.target.files?.[0] || null)} />
-              </label>
-            </div>
-
-            <button
-              type="button"
-              className="btn-primary"
-              disabled={!onnxFile || !onnxConfigFile || uploadingOnnx}
-              onClick={handleUploadOnnxVoice}
-              style={{ fontSize: "13px", padding: "9px 18px" }}
-            >
-              {uploadingOnnx ? "⏳ Оруулж байна..." : "🧠 Оффлайн хоолой нэмэх"}
-            </button>
-
-            {onnxStatusMsg && <div className="st-notice">{onnxStatusMsg}</div>}
-          </div>
-
-        <div className="settings">
+        <div className="settings" style={{ marginTop: "20px" }}>
           <h2 style={{ fontSize: "18px", marginBottom: "8px" }}>
             ✨ Хүний дуу хоолой хувилах (VoiceStudio Acoustic Cloner)
           </h2>
@@ -1458,7 +1345,6 @@ export default function TTSPage() {
               </button>
             </div>
           </div>
-        </div>
         </div>
       )}
     </section>
